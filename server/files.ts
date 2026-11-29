@@ -13,6 +13,10 @@ type FileStorageOptions = {
   cleanupIntervalMs: number;
 };
 
+function storedUploadName(fileUrl: string) {
+  return /^\/files\/([a-zA-Z0-9_-]+)$/.exec(fileUrl)?.[1];
+}
+
 /** Whether a received upload starts with the signature of a supported image. */
 export function isImageUpload(filePath: string) {
   const head = Buffer.alloc(12);
@@ -25,16 +29,20 @@ export function isImageUpload(filePath: string) {
   }
 }
 
+/** Whether the attachment behind a `/files/...` URL is in the folder, complete. */
+export function hasStoredUpload(uploadDirectory: string, fileUrl: string, size: number) {
+  const fileName = storedUploadName(fileUrl);
+  if (!fileName) return false;
+  const filePath = join(uploadDirectory, fileName);
+  return existsSync(filePath) && statSync(filePath).size === size;
+}
+
 /**
  * Serves stored attachments (forced download, nosniff, private-conversation
  * checks) and avatars, and removes expired or orphaned uploads on a schedule.
  */
 export function createFileStorage({ chatStore, uploadDirectory, avatarDirectory, retentionMs, cleanupIntervalMs }: FileStorageOptions) {
   const router = express.Router();
-
-  function storedUploadName(fileUrl: string) {
-    return /^\/files\/([a-zA-Z0-9_-]+)$/.exec(fileUrl)?.[1];
-  }
 
   function deleteStoredUpload(fileUrl: string) {
     const fileName = storedUploadName(fileUrl);
@@ -91,7 +99,7 @@ export function createFileStorage({ chatStore, uploadDirectory, avatarDirectory,
           console.warn(`Não foi possível remover o upload expirado ${attachment.id}.`, error);
         }
       }
-      response.status(410).type("text/plain; charset=utf-8").send("Este arquivo expirou e foi removido após 3 dias.");
+      response.status(410).type("text/plain; charset=utf-8").send("Este arquivo expirou e foi removido.");
       return;
     }
     if (attachment.scope === "direct") {

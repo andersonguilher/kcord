@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent, type RefObject } from "react";
 import type { Socket } from "socket.io-client";
-import { channelFileError, channelTextError } from "../../shared/channel-rules";
+import { channelFileError, channelTextError, isScreenshotChannel } from "../../shared/channel-rules";
 import { MAX_UPLOAD_BYTES, formatSize } from "../lib/format";
+import { compressImage } from "../lib/imageCompression";
 import type { ChatMessage, DirectContact, DirectMessage, FileAttachment } from "../types";
 
 type MainView = "text" | "voice" | "direct";
@@ -310,18 +311,27 @@ export function useChat(options: ChatOptions) {
       clearFileInputs();
       return;
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setNotice("Esse arquivo excede o limite de 10 MB.");
-      clearFileInputs();
-      return;
-    }
-    if (!window.confirm(`Enviar ${file.name} (${formatSize(file.size)})?\n\nO limite é 10 MB e o arquivo será removido automaticamente após 3 dias.`)) {
-      clearFileInputs();
-      return;
-    }
+    // Heavy images are made lighter first, so the limit applies to what is actually sent.
     setUploading(true);
+    const upload = await compressImage(file);
+    const cancel = () => {
+      setUploading(false);
+      clearFileInputs();
+    };
+    if (upload.size > MAX_UPLOAD_BYTES) {
+      setNotice("Esse arquivo excede o limite de 10 MB.");
+      cancel();
+      return;
+    }
+    // Screenshot channels keep their images; every other attachment expires.
+    const kept = !recipientUserId && isScreenshotChannel(activeChannelName);
+    const sizeLabel = upload === file ? formatSize(file.size) : `${formatSize(upload.size)}, compactada de ${formatSize(file.size)}`;
+    if (!window.confirm(`Enviar ${upload.name} (${sizeLabel})?\n\nO limite é 10 MB e ${kept ? "a imagem ficará salva no canal" : "o arquivo será removido automaticamente após 3 dias"}.`)) {
+      cancel();
+      return;
+    }
     const body = new FormData();
-    body.append("file", file);
+    body.append("file", upload);
     body.append("senderSocketId", socketRef.current.id ?? "");
     if (recipientUserId) body.append("recipientUserId", recipientUserId);
     else body.append("channelId", activeChannel);
@@ -341,7 +351,7 @@ export function useChat(options: ChatOptions) {
           setMessages((current) => appendUnique(current, result.message as ChatMessage));
         }
       }
-      setNotice(`${file.name} foi enviado e ficará disponível por 3 dias.`);
+      setNotice(kept ? `${upload.name} foi enviado e ficará salvo no canal.` : `${upload.name} foi enviado e ficará disponível por 3 dias.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Não foi possível enviar o arquivo.");
     } finally {

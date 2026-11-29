@@ -25,7 +25,7 @@ import { usePushToTalk } from "./hooks/usePushToTalk";
 import { clientReportLabels, clientReportStatusLabels, clientReportSystem, desktopSystemInfo, reportClientIssue, reportPageError } from "./lib/clientReports";
 import { isAppleMobile, isStandaloneApp, } from "./lib/device";
 import { fileIsExpired, formatFileExpiry, formatSize, formatTime, formatTraffic, keyLabel, memberVolumeKey } from "./lib/format";
-import { IMAGE_ATTACHMENT_PATTERN, firstMessageUrl, isLinksChannel, isScreenshotChannel } from "../shared/channel-rules";
+import { IMAGE_ATTACHMENT_PATTERN, firstMessageUrl, isKeptAttachment, isLinksChannel, isScreenshotChannel } from "../shared/channel-rules";
 import { blockedAudioListeners, resumeBlockedRemoteAudio, resumePausedRemoteAudio } from "./lib/remoteAudio";
 import { LOGIN_HANDOFF_KEY, defaultCommunity, discordLoginFailureMessages, forgetStoredLoginHandoff, installDesktopUpdate, loadedClientBuild, readStoredLoginHandoff, reloadForClientBuild, saveVoiceResume, storedLocalGuestProfile, updateVoiceResumeChannelId } from "./lib/session";
 import { useFittedTileWidth } from "./lib/tiles";
@@ -2257,9 +2257,9 @@ export default function App() {
                         </div>
                       ) : (<>
                         <AttachmentImagePreview file={message.file} />
-                        <a className="file-card" href={message.file.url} target="_blank" rel="noreferrer" title="Arquivos enviados são removidos após 3 dias">
+                        <a className="file-card" href={message.file.url} target="_blank" rel="noreferrer" title={isKeptAttachment(message.file.expiresAt) ? "Salvo no canal" : "Arquivos enviados são removidos após 3 dias"}>
                           <span className="file-icon">↗</span>
-                          <span><strong>{message.file.name}</strong><small>{formatSize(message.file.size)} · {message.file.expiresAt ? `Disponível até ${formatFileExpiry(message.file.expiresAt)}` : "Disponível por até 3 dias"}</small></span>
+                          <span><strong>{message.file.name}</strong><small>{formatSize(message.file.size)} · {isKeptAttachment(message.file.expiresAt) ? "Salvo no canal" : message.file.expiresAt ? `Disponível até ${formatFileExpiry(message.file.expiresAt)}` : "Disponível por até 3 dias"}</small></span>
                         </a>
                       </>))}
                       {message.reactions && Object.entries(message.reactions).some(([, users]) => users.length > 0) && <div className="message-reactions">
@@ -2288,7 +2288,7 @@ export default function App() {
             </div>}
             <form className="composer" onSubmit={sendMessage}>
               <input ref={fileInputRef} type="file" hidden accept={screenshotChannelActive ? ".png,.jpg,.jpeg,.gif,.webp" : undefined} onChange={(event) => void uploadFile(event.target.files?.[0])} />
-              <button type="button" className="attach-button" onClick={() => fileInputRef.current?.click()} aria-label="Enviar arquivo, máximo 10 MB e disponível por 3 dias" title={linksChannelActive ? "Este canal aceita apenas links" : "Enviar arquivo · máximo 10 MB · disponível por 3 dias"} disabled={uploading || linksChannelActive}>
+              <button type="button" className="attach-button" onClick={() => fileInputRef.current?.click()} aria-label={screenshotChannelActive ? "Enviar imagem, máximo 10 MB" : "Enviar arquivo, máximo 10 MB e disponível por 3 dias"} title={linksChannelActive ? "Este canal aceita apenas links" : screenshotChannelActive ? "Enviar imagem · máximo 10 MB · fica salva no canal" : "Enviar arquivo · máximo 10 MB · disponível por 3 dias"} disabled={uploading || linksChannelActive}>
                 {uploading ? "…" : <><CallIcon kind="attach" /><small>Arquivo</small></>}
               </button>
               <input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} onPaste={(event) => pasteFile(event)} placeholder={screenshotChannelActive ? `Cole um print (Ctrl+V) em #${activeChannelData.name}` : linksChannelActive ? `Cole um link em #${activeChannelData.name}` : `Mensagem em #${activeChannelData.name}`} maxLength={2000} />
