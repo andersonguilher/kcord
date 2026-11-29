@@ -19,4 +19,26 @@ const metadata = parsePreviewMetadata(`<html><head><title>Fallback</title>
 assert.deepEqual(metadata, { title: "FS Ozone Studio & Co", siteName: "AeroHub", image: "https://aerohub.st/img/cover.jpg" });
 assert.equal(parsePreviewMetadata(`<meta property="og:image" content="http://192.168.0.1/a.png">`, "https://example.com/").image, null);
 
+// A page that declares only its site's metadata (og:url is the home page).
+const siteWide = (ogUrl: string, extra = `<link rel="preload" as="image" href="/logo.svg"><link rel="preload" as="image" href="https://cdn.example.com/aircraft.png?v=1">`) =>
+  `<head><meta property="og:url" content="${ogUrl}"><meta property="og:image" content="/brand/og.png">${extra}</head>`;
+const addonPage = "https://www.example.com/addons/global-6000";
+const preferred = parsePreviewMetadata(siteWide("https://example.com"), addonPage);
+assert.equal(preferred.image, "https://cdn.example.com/aircraft.png?v=1");
+assert.equal(preferred.fallbackImage, "https://www.example.com/brand/og.png");
+// The declared image stays when the page names itself, when it is the home page,
+// when og:url is another host, and when there is no usable preloaded image.
+for (const [html, page] of [
+  [siteWide(addonPage), addonPage],
+  [siteWide("https://example.com/"), "https://example.com/"],
+  [siteWide("https://other.test/"), addonPage],
+  [siteWide("https://example.com", ""), addonPage],
+  [siteWide("https://example.com", `<link rel="preload" as="script" href="/app.js">`), addonPage],
+  [siteWide("https://example.com", `<link rel="preload" as="image" href="http://192.168.0.1/a.png">`), addonPage],
+]) {
+  const result = parsePreviewMetadata(html, page);
+  assert.equal(result.image, new URL("/brand/og.png", page).toString(), html);
+  assert.equal(result.fallbackImage, undefined, html);
+}
+
 console.log("link preview checks passed");

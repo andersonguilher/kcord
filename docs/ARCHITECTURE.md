@@ -51,7 +51,9 @@ service when NAT or firewall restrictions prevent a direct connection.
 8. Text channels whose name contains a word starting with "link" (for example
    `#links`) render messages that contain a URL as thumbnail cards. Message creation
    starts the server-side capture of the page's `og:image`/`twitter:image`, title
-   and site name. The validated image and metadata are persisted under
+   and site name. When a page's `og:url` is the site's home page, those tags describe
+   the whole site, so the image the page preloads is captured instead (the declared
+   one if that fails). The validated image and metadata are persisted under
    `data/link-preview-cache`; `/api/link-preview` and `/api/link-preview/image`
    serve that local capture, so opening an existing card neither contacts nor
    depends on the third-party host.
