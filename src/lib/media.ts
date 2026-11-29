@@ -29,6 +29,39 @@ export function screenEncodingFor(quality: ShareQuality, definition: ShareDefini
   return { maxBitrate: hd ? 5_000_000 : 3_000_000, maxFramerate: fps, degradationPreference: "balanced" };
 }
 
+/**
+ * Where a screen share starts, in kbps. The browser's own start is around 300 kbps,
+ * which looks very blurry until its estimate climbs; the estimate still goes down at
+ * once on a connection that cannot take this much.
+ */
+export function screenStartBitrateKbps(encoding: ScreenEncoding) {
+  return Math.round(Math.min(encoding.maxBitrate / 2, 3_000_000) / 1000);
+}
+
+const VIDEO_CODEC = /^a=rtpmap:(\d+) (?:VP8|VP9|H264|H265|AV1)\//i;
+
+/**
+ * Asks the sender to start its video at `kbps`. It goes in the description received
+ * from the viewer, which is what configures this side's encoder (Chromium reads
+ * `x-google-start-bitrate`; other browsers ignore it).
+ */
+export function withVideoStartBitrate(sdp: string, kbps: number) {
+  const parameter = `x-google-start-bitrate=${kbps}`;
+  return sdp.split(/(?=^m=)/m).map((section) => {
+    if (!section.startsWith("m=video")) return section;
+    const lines = section.split("\r\n");
+    const codecs = new Set(lines.flatMap((line) => VIDEO_CODEC.exec(line)?.[1] ?? []));
+    return lines.flatMap((line) => {
+      const rtpmap = VIDEO_CODEC.exec(line)?.[1];
+      // A codec without parameters of its own needs a line to carry this one.
+      if (rtpmap && !lines.some((other) => other.startsWith(`a=fmtp:${rtpmap} `))) return [line, `a=fmtp:${rtpmap} ${parameter}`];
+      const fmtp = /^a=fmtp:(\d+) /.exec(line)?.[1];
+      if (fmtp && codecs.has(fmtp) && !line.includes("x-google-start-bitrate")) return [`${line};${parameter}`];
+      return [line];
+    }).join("\r\n");
+  }).join("");
+}
+
 export async function applyScreenEncoding(sender: RTCRtpSender, encoding: ScreenEncoding) {
   if (sender.track?.kind === "audio") {
     // Game and app audio needs more than Opus' 32 kbps voice default.

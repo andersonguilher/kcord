@@ -185,7 +185,11 @@ export type ShareDefinition = "sd" | "hd";
 
 export type RemoteTrackKind = "camera" | "screen";
 
-export type ScreenSenderBinding = { sender: RTCRtpSender };
+export type ScreenSenderBinding = {
+  sender: RTCRtpSender;
+  /** Bitrate this viewer's video should start at; see `withVideoStartBitrate`. */
+  startKbps?: number;
+};
 
 export type ScreenAnnouncement = {
   peerId: string;

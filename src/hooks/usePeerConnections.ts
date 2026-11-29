@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Socket } from "socket.io-client";
-import { fallbackRtcConfiguration, tuneOutgoingMedia } from "../lib/media";
+import { fallbackRtcConfiguration, tuneOutgoingMedia, withVideoStartBitrate } from "../lib/media";
 import type { RemoteTrackKind, RtcConfigResponse, ScreenPreview, ScreenSenderBinding, Signal } from "../types";
 
 export type PeerConnectionOptions = {
@@ -251,7 +251,11 @@ export function usePeerConnections(options: PeerConnectionOptions) {
         if (collision) owedOffersRef.current.add(peer);
         if (description.type === "answer") applyingAnswerRef.current.add(peer);
         try {
-          await peer.setRemoteDescription(description);
+          // While this member watches our screen, the video starts sharp.
+          const startKbps = optionsRef.current.screenSendersRef.current?.get(from)?.[0]?.startKbps;
+          await peer.setRemoteDescription(startKbps && description.sdp
+            ? { type: description.type, sdp: withVideoStartBitrate(description.sdp, startKbps) }
+            : description);
         } finally {
           if (description.type === "answer") applyingAnswerRef.current.delete(peer);
         }

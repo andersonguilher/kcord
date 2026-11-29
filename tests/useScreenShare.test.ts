@@ -471,6 +471,14 @@ describe("stopping a share", () => {
 });
 
 describe("viewers", () => {
+  it("records where each viewer's video should start", async () => {
+    const { result } = mount();
+    await act(async () => result.current.startScreenShare());
+    await act(async () => result.current.onViewerJoin({ viewerId: "v1" }));
+    const bindings = screenSendersRef.current.get("v1") as unknown as Array<{ startKbps?: number }>;
+    expect(bindings[0].startKbps).toBeGreaterThan(300);
+  });
+
   it("sends the screen to a viewer, announcing each track first, and applies the encoding", async () => {
     const { result } = mount();
     await act(async () => result.current.startScreenShare());
