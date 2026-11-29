@@ -143,10 +143,10 @@ describe("useSoundboard", () => {
   it("cuts an effect that runs past the length limit", async () => {
     const { result, receive } = setup();
     await receive();
-    instances[0].currentTime = 5;
+    instances[0].currentTime = 29;
     act(() => instances[0].listeners.get("timeupdate")?.());
     expect(instances[0].paused).toBe(false);
-    instances[0].currentTime = 10.6;
+    instances[0].currentTime = 30.6;
     act(() => instances[0].listeners.get("timeupdate")?.());
     expect(instances[0].paused).toBe(true);
     expect(result.current.playingByPeer).toEqual({});

@@ -429,6 +429,12 @@ try {
       await ana.locator('button[title="Compartilhar tela"]').first().click();
       await ana.locator('button[title="Parar compartilhamento"]').first().waitFor({ timeout: 20_000 });
       await watchButton.waitFor({ timeout: 20_000 });
+      // Without a camera, the screen is the only tile of the member sharing it.
+      for (const page of [ana, bia]) await page.locator(".call-grid .participant-tile", { hasText: "Ana" }).waitFor({ state: "detached" });
+      await bia.locator(".call-grid .stream-tile", { hasText: "Ana" }).click({ button: "right", position: { x: 20, y: 20 } });
+      await bia.locator(".user-context-menu").waitFor();
+      await bia.keyboard.press("Escape");
+      await bia.locator(".user-context-menu").waitFor({ state: "detached" });
       // Nothing is streamed to a member who has not chosen to watch.
       if (await watchedVideo.count()) throw new Error("screen video present before the viewer subscribed");
       await watchButton.click();
@@ -439,6 +445,7 @@ try {
       await ana.locator('button[title="Compartilhar tela"]').first().waitFor();
       await watchButton.waitFor({ state: "detached", timeout: 15_000 });
       await watchedVideo.waitFor({ state: "detached", timeout: 15_000 });
+      for (const page of [ana, bia]) await page.locator(".call-grid .participant-tile", { hasText: "Ana" }).waitFor();
     }
   });
 

@@ -618,7 +618,15 @@ export default function App() {
   const communityDisplayName = community.importedFrom?.sourceName || community.name;
   const viewingVoice = Boolean(voiceChannel && mainView === "voice");
   const viewingDirect = mainView === "direct" && Boolean(activeDirectContact);
-  const callTileCount = voiceParticipants.length + availableScreens.length + (screenStream ? 1 : 0);
+  // Someone sharing a screen without a camera is shown by the screen alone; the
+  // screen tile then carries their speaking, muted and context menu states.
+  const participantsWithTile = voiceParticipants.filter((member) => {
+    const local = member.socketId === socketRef.current?.id;
+    const sharing = local ? Boolean(screenStream) : member.socketId in screenPreviews;
+    const camera = local ? Boolean(cameraStream) : member.cameraEnabled === true;
+    return camera || !sharing;
+  });
+  const callTileCount = participantsWithTile.length + availableScreens.length + (screenStream ? 1 : 0);
   // State, not a ref: the grid mounts and unmounts with the voice view.
   const [callGridElement, setCallGridElement] = useState<HTMLDivElement | null>(null);
   const callGridTileWidth = useFittedTileWidth(callGridElement, callTileCount, !expandedScreenPeerId);
@@ -2074,7 +2082,7 @@ export default function App() {
             </header>
             {(() => {
               const ownStreamTile = screenStream ? (
-                <article key="own-stream" className="call-tile stream-tile own-stream-tile">
+                <article key="own-stream" className={`call-tile stream-tile own-stream-tile ${!cameraStream && transmitting ? "speaking" : ""}`}>
                   <StreamVideo stream={screenStream} label="Sua tela compartilhada" muted />
                   <span className="stream-viewer-count" aria-live="polite">Assistindo: {screenViewerCount}</span>
                   <div className="stream-quality">{screenResolutionHeight ? `${screenResolutionHeight}P` : desktopShareDefinition === "hd" ? "1080P" : "720P"}</div>
@@ -2082,7 +2090,7 @@ export default function App() {
                   {screenStream.getAudioTracks().length === 0 && (
                     <span className="stream-no-audio own" title="Sua transmissão está sem o som do computador.">SEM ÁUDIO</span>
                   )}
-                  <footer><strong>{name}</strong><span>Sua tela · {screenViewerLabel}</span></footer>
+                  <footer><strong>{name}</strong><span>Sua tela · {screenViewerLabel}</span>{!cameraStream && !micEnabled && <em>microfone desligado</em>}</footer>
                 </article>
               ) : null;
 
@@ -2092,8 +2100,9 @@ export default function App() {
                 const watching = activeScreenPeerId === peerId;
                 const liveStream = remoteScreenStreams[peerId];
                 const isLive = watching && preview.live && Boolean(liveStream?.getVideoTracks().length);
+                const onlyTile = Boolean(participant && !participant.cameraEnabled);
                 return (
-                  <article key={peerId} className={`call-tile stream-tile ${watching ? "watching" : ""} ${expandedScreenPeerId === peerId ? "expanded-stream" : ""}`}>
+                  <article key={peerId} className={`call-tile stream-tile ${watching ? "watching" : ""} ${expandedScreenPeerId === peerId ? "expanded-stream" : ""} ${onlyTile && participant?.voiceDetected ? "speaking" : ""}`} onContextMenu={participant ? (event) => openUserContextMenu(event, participant) : undefined}>
                     {isLive ? (
                       <StreamVideo stream={liveStream} label={`Tela de ${participantName}`} muted />
                     ) : (
@@ -2113,12 +2122,12 @@ export default function App() {
                         <button type="button" onClick={closeWatchedScreen} title="Parar de assistir" aria-label="Parar de assistir">×</button>
                       </div>
                     )}
-                    <footer><strong>{participantName}</strong><span>Compartilhando a tela</span></footer>
+                    <footer><strong>{participantName}</strong><span>Compartilhando a tela</span>{onlyTile && participant?.micEnabled === false && <em>microfone desligado</em>}</footer>
                   </article>
                 );
               });
 
-              const participantTiles = voiceParticipants.map((member) => {
+              const participantTiles = participantsWithTile.map((member) => {
                 const local = member.socketId === socketRef.current?.id;
                 return (
                   <ParticipantTile
