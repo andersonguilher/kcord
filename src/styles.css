@@ -412,9 +412,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .image-lightbox img { max-width: 100%; max-height: calc(100% - 56px); object-fit: contain; cursor: default; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
 .image-lightbox-bar { display: flex; align-items: center; gap: 14px; max-width: 100%; color: #dbdee1; cursor: default; }
 .image-lightbox-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.image-lightbox-bar a,
 .image-lightbox-bar button { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 7px 14px; border: 0; border-radius: 6px; color: #fff; background: rgba(255, 255, 255, .14); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
-.image-lightbox-bar a:hover,
 .image-lightbox-bar button:hover { background: rgba(255, 255, 255, .26); }
 .image-lightbox-bar kbd { padding: 1px 5px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 4px; font: inherit; font-size: 11px; font-weight: 500; opacity: .8; }
 .file-card.expired { cursor: not-allowed; opacity: .62; border-style: dashed; }
@@ -1886,8 +1884,6 @@ html { -webkit-text-size-adjust: 100%; }
 .screenshot-card-thumb:disabled { cursor: wait; opacity: 1; }
 .screenshot-card-fallback b { font-family: "Consolas", monospace; font-size: 2.2rem; }
 .screenshot-card .link-card-note { display: grid; gap: 4px; overflow: visible; -webkit-line-clamp: unset; }
-.screenshot-card .link-card-note a { width: fit-content; color: #8fb6e8; font-weight: 700; text-decoration: none; }
-.screenshot-card .link-card-note a:hover, .screenshot-card .link-card-note a:focus-visible { color: #fff; text-decoration: underline; }
 @media (max-width: 720px) {
   .message-list.links-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
 }

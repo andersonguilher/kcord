@@ -228,6 +228,34 @@ try {
     await message(bia, "nota.txt").waitFor({ timeout: 15_000 });
   });
 
+  await step("chat: a heavy image is compressed before it is sent", async () => {
+    // A noisy 1200x800 picture, so the PNG weighs a few megabytes.
+    const dataUrl = await ana.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1200;
+      canvas.height = 800;
+      const context = canvas.getContext("2d");
+      const pixels = context.createImageData(canvas.width, canvas.height);
+      for (let index = 0; index < pixels.data.length; index += 4) {
+        const shade = (index / 4) % canvas.width / 6 + Math.random() * 40;
+        pixels.data.set([shade, shade, 200, 255], index);
+      }
+      context.putImageData(pixels, 0, 0);
+      return canvas.toDataURL("image/png");
+    });
+    const png = Buffer.from(dataUrl.split(",")[1], "base64");
+    if (png.length <= 1024 * 1024) throw new Error(`the test image is too light: ${png.length}`);
+    await ana.locator('.composer input[type="file"]').first().setInputFiles({ name: "pouso.png", mimeType: "image/png", buffer: png });
+    await message(bia, "pouso.webp").waitFor({ timeout: 15_000 });
+    const link = await message(bia, "pouso.webp").locator("a.file-card").getAttribute("href");
+    const sent = await bia.evaluate(async (href) => {
+      const blob = await (await fetch(href)).blob();
+      const image = await createImageBitmap(blob);
+      return { size: blob.size, width: image.width, height: image.height };
+    }, link);
+    if (sent.size >= png.length / 2 || sent.width !== 1200 || sent.height !== 800) throw new Error(`unexpected result: ${png.length} -> ${JSON.stringify(sent)}`);
+  });
+
   await step("chat: only the author (or a moderator) can delete, and it vanishes for everyone", async () => {
     await message(bia, "segunda mensagem").hover();
     if (await message(bia, "segunda mensagem").getByRole("button", { name: "Excluir mensagem" }).count()) throw new Error("delete button visible on someone else's message");

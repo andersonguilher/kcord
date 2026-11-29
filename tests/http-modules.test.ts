@@ -6,7 +6,8 @@ import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ChatStore } from "../server/chat-store.ts";
 import { createDownloadsRouter } from "../server/downloads.ts";
-import { createFileStorage } from "../server/files.ts";
+import { createFileStorage, hasStoredUpload } from "../server/files.ts";
+import { isKeptAttachment } from "../shared/channel-rules.ts";
 
 let directory: string;
 let server: Server | undefined;
@@ -135,6 +136,46 @@ describe("file storage", () => {
     expect((await fetch(`${base}/files/unknown`)).status).toBe(410);
     expect((await fetch(`${base}/files/old1`)).status).toBe(410);
     expect(existsSync(join(uploadDirectory, "old1"))).toBe(false);
+  });
+
+  it("keeps screenshot channel images, and restores one whose file came back", async () => {
+    const uploadDirectory = join(directory, "uploads");
+    mkdirSync(join(uploadDirectory, "avatars"), { recursive: true });
+    const store = openStore();
+    const past = new Date(Date.now() - 1000).toISOString();
+    const post = (name: string, channelId: string) => store.insertPublicMessage({ ...publicFileMessage(name, past), channelId });
+    post("kept", "shots");
+    post("returned", "shots");
+    post("lost", "shots");
+    post("truncated", "shots");
+    post("elsewhere", "geral");
+    store.markAttachmentDeleted("m-returned");
+    store.markAttachmentDeleted("m-lost");
+    for (const name of ["kept", "returned", "elsewhere"]) writeFileSync(join(uploadDirectory, name), "hello!");
+    writeFileSync(join(uploadDirectory, "truncated"), "hel");
+
+    const isStored = (url: string, size: number) => hasStoredUpload(uploadDirectory, url, size);
+    expect(store.keepChannelAttachments(["shots"], isStored)).toEqual({ kept: 1, restored: 1 });
+    // Running it again on the next start changes nothing.
+    expect(store.keepChannelAttachments(["shots"], isStored)).toEqual({ kept: 0, restored: 0 });
+    // Neither the expiry backfill nor the cleanup may take the images back.
+    store.backfillAttachmentExpiry(retentionMs);
+    const storage = createFileStorage({ chatStore: store, uploadDirectory, avatarDirectory: join(uploadDirectory, "avatars"), retentionMs, cleanupIntervalMs: 60_000 });
+    const base = await listen(storage.router);
+    for (const name of ["kept", "returned"]) {
+      expect(isKeptAttachment(store.attachmentByUrl(`/files/${name}`)?.file_expires_at ?? undefined)).toBe(true);
+      expect((await fetch(`${base}/files/${name}`)).status).toBe(200);
+    }
+    expect((await fetch(`${base}/files/lost`)).status).toBe(410);
+    expect((await fetch(`${base}/files/elsewhere`)).status).toBe(410);
+    const messages = store.listPublicMessages();
+    expect(messages.find((message) => message.id === "m-returned")?.file?.expired).toBeUndefined();
+    expect(messages.find((message) => message.id === "m-lost")?.file?.expired).toBe(true);
+  });
+
+  it("never treats a path outside the uploads folder as stored", () => {
+    writeFileSync(join(directory, "outside"), "x");
+    expect(hasStoredUpload(join(directory, "uploads"), "/files/../outside", 1)).toBe(false);
   });
 
   it("blocks private-conversation files for anonymous visitors", async () => {

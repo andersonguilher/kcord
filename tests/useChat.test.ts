@@ -483,6 +483,19 @@ describe("uploads", () => {
     expect(result.current.messages).toHaveLength(1);
   });
 
+  it("says a screenshot channel image is kept, but not a private one sent from there", async () => {
+    overrides = { activeChannelName: "screenshot" };
+    const { result } = mount();
+    const image = new File(["x"], "pouso.png", { type: "image/png" });
+    await act(async () => result.current.uploadFile(image));
+    expect(vi.mocked(window.confirm).mock.lastCall?.[0]).toContain("ficará salva no canal");
+    expect(setNotice).toHaveBeenLastCalledWith("pouso.png foi enviado e ficará salvo no canal.");
+
+    await act(async () => result.current.uploadFile(image, "u1"));
+    expect(vi.mocked(window.confirm).mock.lastCall?.[0]).toContain("após 3 dias");
+    expect(setNotice).toHaveBeenLastCalledWith("pouso.png foi enviado e ficará disponível por 3 dias.");
+  });
+
   it("posts a private file to the recipient and files it under private messages", async () => {
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ message: dm("d-file", "me", "u1") }) });
     const { result } = mount();
