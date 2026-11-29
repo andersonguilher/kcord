@@ -74,7 +74,7 @@ service when NAT or firewall restrictions prevent a direct connection.
     the AFK channel, at most one per second) and sends `soundboard:played` to the
     room. Each client plays the file itself, at its own output and effects volume,
     so effects never pass through the microphone and work with mesh and LiveKit.
-    Playing an effect again restarts it, and playback stops after about 10 seconds.
+    Playing an effect again restarts it, and playback stops after about 30 seconds.
 
 ## Security boundary
 
