@@ -19,6 +19,7 @@ import type { Member } from "./types.ts";
 import { createFileStorage, hasStoredUpload, isImageUpload } from "./files.ts";
 import { readLiveKitConfig } from "./livekit.ts";
 import { createLiveKitRouter } from "./livekit-routes.ts";
+import { createClientRouter } from "./client-files.ts";
 import { createDownloadsRouter } from "./downloads.ts";
 import { appState, defaultDatabasePath } from "./app-state.ts";
 import { createProfileStore, type UserProfile } from "./profiles.ts";
@@ -871,10 +872,7 @@ const clientBuild = (() => {
     return null;
   }
 })();
-if (existsSync(staticDirectory)) {
-  app.use(express.static(staticDirectory));
-  app.use((_request, response) => response.sendFile(join(staticDirectory, "index.html")));
-}
+if (existsSync(staticDirectory)) app.use(createClientRouter(staticDirectory));
 
 server.listen(port, host, () => {
   console.log(`KCord disponível em http://${host}:${port}`);
