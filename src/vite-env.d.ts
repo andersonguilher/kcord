@@ -27,6 +27,8 @@ type DesktopSystemInfo = {
   screenCaptureMode: "wgc" | "legacy";
   /** Compatible mode was chosen before a Windows, graphics driver or Chromium update. Absent in older desktop releases. */
   captureEnvironmentUpdated?: boolean;
+  /** KCord runs with administrator rights, which can make Windows refuse the capture. Absent in older desktop releases. */
+  elevated?: boolean;
 };
 type DesktopShareSnapshot = { dataUrl: string; width: number; height: number };
 

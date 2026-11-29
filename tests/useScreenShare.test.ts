@@ -382,6 +382,56 @@ describe("sharing from the desktop app", () => {
     await act(async () => Promise.resolve());
     expect(desktop.setScreenCaptureMode).not.toHaveBeenCalled();
   });
+
+  it("names the compatible share after the chosen screen, not the canvas track id", async () => {
+    bridge({
+      captureShareSnapshot: vi.fn(),
+      listShareSources: vi.fn(() => Promise.resolve([{ id: "screen:0:0", name: "Tela 1" }])),
+    });
+    mocks.desktopSystemInfo.mockResolvedValue({ screenCaptureMode: "legacy" });
+    const track = new FakeTrack("video");
+    Object.assign(track, { label: "LWiAvjBc+508RDAEJ1bwj1gjWRh4kijezr" });
+    mocks.startCompatibleScreenCapture.mockResolvedValue(new FakeStream([track]));
+    const { result } = mount();
+    await act(async () => result.current.loadDesktopShareSources("screen"));
+    await act(async () => result.current.startScreenShare("screen:0:0"));
+    expect(result.current.screenLabel).toBe("Tela 1");
+  });
+
+  it.each(["screen:0:0", "window:1:0"])("explains how to leave administrator mode when %s is refused", async (sourceId) => {
+    const desktop = bridge({ setScreenCaptureMode: vi.fn(() => Promise.resolve(true)) });
+    mocks.desktopSystemInfo.mockResolvedValue({ screenCaptureMode: "wgc", elevated: true });
+    displayMedia.mockRejectedValue(new DOMException("Could not start video source", "NotReadableError"));
+    const confirm = answerConfirmWith(true);
+    const { result } = mount();
+    await act(async () => result.current.startScreenShare(sourceId));
+    await act(async () => Promise.resolve());
+    expect(setNotice).toHaveBeenLastCalledWith(expect.stringContaining("desmarque “Executar este programa como administrador”"));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(desktop.setScreenCaptureMode).not.toHaveBeenCalled();
+  });
+
+  it("warns about administrator mode on a compatible share", async () => {
+    bridge({ captureShareSnapshot: vi.fn() });
+    mocks.desktopSystemInfo.mockResolvedValue({ screenCaptureMode: "legacy", elevated: true });
+    mocks.startCompatibleScreenCapture.mockResolvedValue(new FakeStream([new FakeTrack("video")]));
+    const { result } = mount();
+    await act(async () => result.current.startScreenShare("screen:0:0"));
+    expect(setNotice).toHaveBeenLastCalledWith(expect.stringContaining("está aberto como administrador"));
+    expect(setNotice).not.toHaveBeenLastCalledWith(expect.stringContaining("compartilhe a janela do jogo"));
+  });
+
+  it("reports a share that does not start apart from a source list failure", async () => {
+    bridge();
+    displayMedia.mockRejectedValue(new DOMException("Could not start video source", "NotReadableError"));
+    const { result } = mount();
+    await act(async () => result.current.toggleScreen());
+    await act(async () => result.current.startScreenShare("window:1:0"));
+    expect(result.current.desktopShareStartError).toBe("Could not start video source");
+    expect(result.current.desktopShareError).toBe("");
+    await act(async () => result.current.loadDesktopShareSources("window"));
+    expect(result.current.desktopShareStartError).toBe("");
+  });
 });
 
 describe("toggleScreen", () => {

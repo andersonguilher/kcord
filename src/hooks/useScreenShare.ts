@@ -23,11 +23,18 @@ export type ScreenShareOptions = {
   setNotice: (text: string) => void;
 };
 
+const ELEVATED_FIX = "Encerre o KCord pelo ícone perto do relógio, desmarque “Executar este programa como administrador” em Propriedades → Compatibilidade do KCord.exe e abra de novo.";
+
+/** Shown instead of the raw capture error when KCord runs as administrator. */
+export const ELEVATED_CAPTURE_ERROR = `O Windows recusou a captura e o KCord está aberto como administrador, o que costuma causar essa recusa. ${ELEVATED_FIX}`;
+
 /**
  * Compatible mode never switches back by itself, so every share in it says how
- * to get normal fps, and points harder at the normal mode after an update.
+ * to get normal fps, and points harder at the normal mode after an update. As
+ * administrator the normal mode and windows are refused, so that comes first.
  */
 export function compatibleModeHint(system: DesktopSystemInfo | null) {
+  if (system?.elevated) return `O KCord está aberto como administrador, o que costuma impedir a captura normal. ${ELEVATED_FIX}`;
   return system?.captureEnvironmentUpdated
     ? "O Windows, o driver de vídeo ou o KCord foram atualizados desde que esse modo foi ligado: teste o modo Desempenho em Configurações → Windows."
     : "Para fps normal, compartilhe a janela do jogo ou teste o modo Desempenho em Configurações → Windows.";
@@ -53,6 +60,8 @@ export function useScreenShare(options: ScreenShareOptions) {
   const [selectedDesktopShareId, setSelectedDesktopShareId] = useState("");
   const [loadingDesktopSources, setLoadingDesktopSources] = useState(false);
   const [desktopShareError, setDesktopShareError] = useState("");
+  // The sources were listed but the chosen one did not start: not a list failure.
+  const [desktopShareStartError, setDesktopShareStartError] = useState("");
   const [desktopShareAudio, setDesktopShareAudio] = useState(true);
   const [desktopShareQuality, setDesktopShareQuality] = useState<ShareQuality>("games");
   const [desktopShareDefinition, setDesktopShareDefinition] = useState<ShareDefinition>("sd");
@@ -168,6 +177,7 @@ export function useScreenShare(options: ScreenShareOptions) {
     }
     let appAudio: AppAudioCapture | null = null;
     let appAudioError = "";
+    setDesktopShareStartError("");
     try {
       const desktopBridge = window.kafcordDesktop;
       // Like Discord: only the shared app's audio (the whole computer minus KCord
@@ -264,7 +274,11 @@ export function useScreenShare(options: ScreenShareOptions) {
       screenRef.current = stream;
       setScreenStream(stream);
       setScreenResolutionHeight(Number.isFinite(actualHeight) ? actualHeight : null);
-      setScreenLabel(videoTrack?.label || "Tela compartilhada");
+      // The compatible track comes from a canvas, whose label is a random id.
+      const sourceLabel = compatibleCapture
+        ? desktopShareSources.find((source) => source.id === desktopSourceId)?.name
+        : videoTrack?.label;
+      setScreenLabel(sourceLabel || "Tela compartilhada");
       setShowDesktopShareDialog(false);
       setShowDesktopShareSettings(false);
       videoTrack?.addEventListener("ended", stopSharing, { once: true });
@@ -305,11 +319,15 @@ export function useScreenShare(options: ScreenShareOptions) {
           reportClientIssue("screen-share", error, context);
         }
       }
-      if (error instanceof Error && error.name === "NotReadableError" && desktopSourceId?.startsWith("screen:")) {
+      const captureRefused = Boolean(desktopSourceId) && error instanceof Error && error.name === "NotReadableError";
+      const elevated = captureRefused && (await desktopSystemInfo())?.elevated === true;
+      // As administrator, restarting in compatible mode would hide the cause.
+      if (captureRefused && !elevated && desktopSourceId?.startsWith("screen:")) {
         void offerCompatibleScreenCapture();
       }
-      if (window.kafcordDesktop?.listShareSources && showDesktopShareDialog) setDesktopShareError(message);
-      setNotice(message === "Permission denied" ? "O compartilhamento de tela foi cancelado." : message);
+      const shown = elevated ? ELEVATED_CAPTURE_ERROR : message === "Permission denied" ? "O compartilhamento de tela foi cancelado." : message;
+      if (window.kafcordDesktop?.listShareSources && showDesktopShareDialog) setDesktopShareStartError(shown);
+      setNotice(shown);
     }
   };
 
@@ -363,6 +381,7 @@ export function useScreenShare(options: ScreenShareOptions) {
     setDesktopShareType(type);
     setSelectedDesktopShareId("");
     setDesktopShareError("");
+    setDesktopShareStartError("");
     setLoadingDesktopSources(true);
     // Only the latest request may fill the list: a slow window listing used to
     // land after a fast screen listing (or the reverse) under the wrong tab.
@@ -489,6 +508,7 @@ export function useScreenShare(options: ScreenShareOptions) {
     setSelectedDesktopShareId,
     loadingDesktopSources,
     desktopShareError,
+    desktopShareStartError,
     desktopShareAudio,
     setDesktopShareAudio,
     desktopShareQuality,

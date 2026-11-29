@@ -31,6 +31,14 @@ segura e adiciona apenas as capacidades nativas que o navegador não oferece.
   da transmissão e as Configurações sugerem testar o Desempenho de novo. Toda
   transmissão no Compatível também lembra que compartilhar uma janela não tem o
   limite de 10 fps.
+- Rodar o KCord como administrador pode fazer o Windows negar a captura
+  (`CreateForWindow failed`, `0x80070005`). Visto em um PC com a opção "Executar
+  este programa como administrador" marcada, no qual um processo comum capturava
+  as mesmas telas e janelas; desmarcar a opção resolveu. O processo principal
+  informa `elevated` (`electron/elevation.cjs`, `IsUserAnAdmin`). Quando uma
+  live falha com o app elevado, a interface explica como desmarcar a opção em vez
+  de oferecer o modo Compatível, e o relatório de falha mostra "como
+  administrador".
 - O áudio do computador é incluído por padrão usando loopback do Electron. Se o
   Windows recusar o loopback ("Could not start audio source"), a tela é
   compartilhada sem áudio e o usuário recebe um aviso.
