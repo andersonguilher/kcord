@@ -70,7 +70,6 @@ export function AttachmentLightbox({ file, previewUrl, onClose, showFileName = t
       <img src={previewUrl} alt={showFileName ? file.name : "Captura de tela"} onClick={(event) => event.stopPropagation()} />
       <div className="image-lightbox-bar" onClick={(event) => event.stopPropagation()}>
         {showFileName && <span>{file.name}</span>}
-        <a href={file.url} target="_blank" rel="noreferrer">Baixar</a>
         <button type="button" aria-label="Fechar imagem" onClick={onClose} autoFocus>Fechar <kbd>Esc</kbd></button>
       </div>
     </div>

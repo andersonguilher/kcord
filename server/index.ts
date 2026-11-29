@@ -14,9 +14,9 @@ import { createTrafficTracker, emptyTrafficDay } from "./traffic.ts";
 import { registerChatHandlers } from "./chat-handlers.ts";
 import { createVoiceRegistry, registerVoiceHandlers } from "./voice-handlers.ts";
 import { parsePayload, profileSyncSchema, sessionJoinSchema } from "../shared/protocol.ts";
-import { SCREENSHOT_CHANNEL_ERROR, channelFileError, firstMessageUrl, isLinksChannel, isScreenshotChannel } from "../shared/channel-rules.ts";
+import { KEPT_ATTACHMENT_EXPIRY, SCREENSHOT_CHANNEL_ERROR, channelFileError, firstMessageUrl, isLinksChannel, isScreenshotChannel } from "../shared/channel-rules.ts";
 import type { Member } from "./types.ts";
-import { createFileStorage, isImageUpload } from "./files.ts";
+import { createFileStorage, hasStoredUpload, isImageUpload } from "./files.ts";
 import { readLiveKitConfig } from "./livekit.ts";
 import { createLiveKitRouter } from "./livekit-routes.ts";
 import { createDownloadsRouter } from "./downloads.ts";
@@ -211,6 +211,15 @@ app.use(createClientReportsRouter({
     }
   },
 }));
+// Screenshot channels keep their images. This runs before the first cleanup, and
+// also brings back a removed image whose file was returned to the uploads folder.
+const keptScreenshots = chatStore.keepChannelAttachments(
+  community.textChannels.filter((channel) => isScreenshotChannel(channel.name)).map((channel) => channel.id),
+  (url, size) => hasStoredUpload(uploadDirectory, url, size),
+);
+if (keptScreenshots.kept + keptScreenshots.restored > 0) {
+  console.info(`Capturas tornadas permanentes: ${keptScreenshots.kept}; restauradas: ${keptScreenshots.restored}.`);
+}
 const { router: fileRouter, deleteStoredUpload } = createFileStorage({
   chatStore,
   uploadDirectory,
@@ -526,7 +535,7 @@ app.post("/api/files", (request, response) => {
         name: request.file.originalname.slice(0, 160),
         url: fileUrl,
         size: request.file.size,
-        expiresAt,
+        expiresAt: isScreenshotChannel(channelName) ? KEPT_ATTACHMENT_EXPIRY : expiresAt,
       },
     };
     try {

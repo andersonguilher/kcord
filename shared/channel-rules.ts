@@ -25,6 +25,16 @@ export function firstMessageUrl(text: string) {
   return match[0].replace(/[).,;:!?\]}'"]+$/, "");
 }
 
+/**
+ * Expiry of screenshot channel images: they stay until someone deletes the message.
+ * A far date rather than no date, so an older release would not remove them either.
+ */
+export const KEPT_ATTACHMENT_EXPIRY = "9999-12-31T12:00:00.000Z";
+
+export function isKeptAttachment(expiresAt: string | undefined) {
+  return expiresAt === KEPT_ATTACHMENT_EXPIRY;
+}
+
 // Detects the real image type from the first bytes; never trusts the file name alone.
 export function sniffImageType(bytes: Uint8Array): string | null {
   const starts = (...signature: number[]) => signature.every((byte, index) => bytes[index] === byte);

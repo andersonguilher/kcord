@@ -29,10 +29,17 @@ service when NAT or firewall restrictions prevent a direct connection.
    current members, then broadcasts live changes.
 3. Text and direct messages are validated and written to SQLite before the server
    broadcasts them. Edits, reactions, pins, and read markers use the same store.
-4. An uploaded file is limited to 10 MB, stored under an opaque generated name,
+4. Before sending, the client re-encodes a still image heavier than 1 MB as WebP
+   (JPEG where WebP cannot be written), at most 2560 px on its longest side, and
+   keeps the original when that would not be smaller. GIFs and animations are not
+   touched. An uploaded file is limited to 10 MB, stored under an opaque generated name,
    announced with its expiration time, and served as a forced download. Files
    expire after three days; an hourly cleanup removes expired and old orphaned
    uploads while preserving the message as an expired-attachment record.
+   Images in screenshot channels are the exception: they stay until the message is
+   deleted, so `uploads/` holds data that has to be backed up. On start, the server
+   marks every stored attachment of those channels as permanent, including one that
+   had expired and whose file was put back in `uploads/`.
 5. Joining voice asks the browser for microphone access. A newcomer creates
    WebRTC offers for existing participants in the same voice room. The client
    obtains STUN plus one-hour TURN credentials from `/api/rtc-config` first.
@@ -50,8 +57,8 @@ service when NAT or firewall restrictions prevent a direct connection.
    depends on the third-party host.
 9. Text channels named for screenshots/captures render valid image attachments
    in the same responsive card grid as link previews. The card reuses the
-   verified attachment blob, opens the existing lightbox, and keeps the original
-   download available. Expired and non-image files remain ordinary message rows.
+   verified attachment blob and opens the existing lightbox. Neither offers a
+   download button. Expired and non-image files remain ordinary message rows.
 10. `shared/channel-rules.ts` limits what those channels accept, in the client and
     again on the server: link channels take only text containing an http(s) URL
     (no files); screenshot channels take only image files, checked by name and by
