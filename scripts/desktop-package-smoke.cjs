@@ -38,6 +38,7 @@ assert.match(asar.extractFile(archive, "window-list.cjs").toString(), /EnumWindo
 assert.match(main, /ipcMain\.handle\("app-audio:start"/);
 assert.match(asar.extractFile(archive, "app-audio.cjs").toString(), /--include/);
 assert.match(asar.extractFile(archive, "window-state.cjs").toString(), /window-state\.json/);
+assert.match(asar.extractFile(archive, "elevation.cjs").toString(), /IsUserAnAdmin/);
 const appAudioHelper = path.join(path.dirname(archive), "bin", "kcord-app-audio.exe");
 assert.ok(fs.statSync(appAudioHelper).size > 0, "Captura de áudio do aplicativo ausente do pacote.");
 

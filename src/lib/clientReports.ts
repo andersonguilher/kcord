@@ -30,7 +30,8 @@ export function clientReportSystem(report: ClientReport) {
   const chrome = /Chrome\/(\d+)/.exec(report.userAgent)?.[1];
   const build = report.context.windowsBuild ? `Windows ${report.context.windowsBuild}` : windows ? windows.replace("Windows NT", "Windows") : null;
   const capture = report.context.captureMode === "legacy" ? "captura compatível" : null;
-  return [app, build, chrome ? `Chromium ${chrome}` : null, report.context.gpu ? `GPU ${report.context.gpu}` : null, capture].filter(Boolean).join(" · ");
+  const elevated = report.context.elevated ? "como administrador" : null;
+  return [app, build, chrome ? `Chromium ${chrome}` : null, report.context.gpu ? `GPU ${report.context.gpu}` : null, capture, elevated].filter(Boolean).join(" · ");
 }
 
 // Sends a failure from this app to the owner's panel. Best effort: never throws.
@@ -53,7 +54,7 @@ export function reportClientIssue(kind: ClientReportKind, error: unknown, contex
     }
     const system = await desktopSystemInfo();
     if (system) {
-      context = { windowsBuild: system.osRelease, gpu: system.gpu, captureMode: system.screenCaptureMode, ...context };
+      context = { windowsBuild: system.osRelease, gpu: system.gpu, captureMode: system.screenCaptureMode, ...(system.elevated ? { elevated: "sim" } : {}), ...context };
     }
     if (!details && error instanceof Error && error.stack) details = error.stack;
     await fetch("/api/client-reports", {

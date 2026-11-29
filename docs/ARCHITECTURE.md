@@ -118,6 +118,8 @@ Settings → Windows. The mode never switches back by itself: it is saved with t
 Windows build, graphics drivers and Chromium version it was chosen under, and
 when any of them changes, the share notice and Settings suggest trying WGC again.
 Every compatible share also points at sharing a window for normal fps.
+When KCord runs as administrator, Windows can refuse both screen and window
+capture, so a failed or compatible share explains how to run it normally instead.
 
 Discord-backed sessions authenticate normal users, and the local guest mode is
 restricted to the configured owner. Files are still not malware-scanned, so a

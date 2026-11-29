@@ -478,6 +478,7 @@ export default function App() {
     setSelectedDesktopShareId,
     loadingDesktopSources,
     desktopShareError,
+    desktopShareStartError,
     desktopShareAudio,
     setDesktopShareAudio,
     desktopShareQuality,
@@ -2729,6 +2730,9 @@ export default function App() {
             </header>
 
             <div className="share-source-stage desktop-source-stage">
+              {!loadingDesktopSources && desktopShareStartError && (
+                <div className="desktop-source-start-error" role="alert"><strong>Não foi possível iniciar a transmissão.</strong><span>{desktopShareStartError}</span></div>
+              )}
               {loadingDesktopSources && (
                 <div className="desktop-source-loading" role="status"><i /><span>Procurando {desktopShareType === "window" ? "aplicativos" : "telas"}…</span></div>
               )}

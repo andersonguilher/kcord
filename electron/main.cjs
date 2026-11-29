@@ -12,6 +12,7 @@ const { listWindows, windowProcessId } = windowList;
 const { createAppAudio } = require("./app-audio.cjs");
 const { createWindowState } = require("./window-state.cjs");
 const { captureEnvironment, parseCaptureMode, serializeCaptureMode, captureEnvironmentChanged } = require("./capture-mode.cjs");
+const { isElevated } = require("./elevation.cjs");
 
 let uIOhook = null;
 let UiohookKey = {};
@@ -33,6 +34,15 @@ process.on("unhandledRejection", (reason) => {
   console.error("Promessa rejeitada sem tratamento no processo do desktop.", reason);
   recordIssue("promessa rejeitada (desktop)", reason);
 });
+
+// Fixed for the life of the process, so it is read once.
+let runsElevated = false;
+try {
+  runsElevated = isElevated();
+} catch (error) {
+  console.warn("Não foi possível verificar se o KCord está como administrador.", error);
+  recordIssue("verificar execução como administrador", error);
+}
 
 // Some PCs cannot start Windows Graphics Capture for a whole screen ("Could not
 // start video source"). The user can switch screens to the older capturer; the
@@ -545,7 +555,7 @@ ipcMain.handle("system:info", async (event) => {
     }
   }
   const captureEnvironmentUpdated = captureEnvironmentChanged(savedCaptureMode, environment);
-  return { osRelease: os.release(), arch: process.arch, gpu, screenCaptureMode, captureEnvironmentUpdated };
+  return { osRelease: os.release(), arch: process.arch, gpu, screenCaptureMode, captureEnvironmentUpdated, elevated: runsElevated };
 });
 // Monitors and the screens offered in the picker, sent when a screen share fails.
 ipcMain.handle("system:displays", (event) => {

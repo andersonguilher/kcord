@@ -171,6 +171,9 @@
 
 .share-source-stage { min-height: 340px; padding: 22px 26px; overflow-y: auto; scrollbar-color: #62656e #1e1f22; }
 .desktop-source-stage { display: block; }
+.desktop-source-start-error { display: grid; gap: 4px; margin-bottom: 16px; padding: 10px 12px; border: 1px solid #da373c; border-radius: 7px; background: rgba(218,55,60,.12); color: #dbdee1; }
+.desktop-source-start-error strong { color: #f2f3f5; font-size: .8rem; }
+.desktop-source-start-error span { font-size: .72rem; line-height: 1.5; }
 .desktop-source-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; align-content: start; }
 .desktop-source-card { min-width: 0; display: grid; gap: 8px; padding: 0; border: 2px solid transparent; border-radius: 9px; background: transparent; color: #dbdee1; text-align: left; cursor: pointer; }
 .desktop-source-card:hover { border-color: #4e5058; background: #2b2d31; }
