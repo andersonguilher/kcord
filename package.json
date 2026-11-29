@@ -1,7 +1,7 @@
 {
   "name": "kcord",
   "productName": "KCord",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "description": "Cliente de comunidades, voz e transmissão do KCord",
   "author": "Kafly",
   "private": true,
