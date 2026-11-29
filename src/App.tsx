@@ -5,6 +5,7 @@ import disconnectFromChannelSound from "./assets/sounds/disconnect_from_channel.
 import { AttachmentImagePreview } from "./components/attachments";
 import { LinkCard, MessageText, ScreenshotCard } from "./components/cards";
 import { CallIcon, NoticeToast, ParticipantTile, StreamVideo, UserAvatar } from "./components/common";
+import { SoundEmoji, SoundboardImport, SoundboardPanel } from "./components/soundboard";
 import { FLAT_VOICE_EQ, RemoteAudio, VOICE_EQ_BANDS, VOICE_EQ_PRESETS } from "./components/voiceAudio";
 import { useAdminPanel } from "./hooks/useAdminPanel";
 import { useAudioPreferences } from "./hooks/useAudioPreferences";
@@ -13,6 +14,7 @@ import { useAudioTests } from "./hooks/useAudioTests";
 import { useCamera } from "./hooks/useCamera";
 import { useScreenShare } from "./hooks/useScreenShare";
 import { useScreenViewing } from "./hooks/useScreenViewing";
+import { useSoundboard } from "./hooks/useSoundboard";
 import { useChat } from "./hooks/useChat";
 import { useDesktopUpdate } from "./hooks/useDesktopUpdate";
 import { useInterfaceCue } from "./hooks/useInterfaceCue";
@@ -27,6 +29,7 @@ import { IMAGE_ATTACHMENT_PATTERN, firstMessageUrl, isLinksChannel, isScreenshot
 import { blockedAudioListeners, resumeBlockedRemoteAudio, resumePausedRemoteAudio } from "./lib/remoteAudio";
 import { LOGIN_HANDOFF_KEY, defaultCommunity, discordLoginFailureMessages, forgetStoredLoginHandoff, installDesktopUpdate, loadedClientBuild, readStoredLoginHandoff, reloadForClientBuild, saveVoiceResume, storedLocalGuestProfile, updateVoiceResumeChannelId } from "./lib/session";
 import { useFittedTileWidth } from "./lib/tiles";
+import type { SoundboardPlayed, SoundboardSound } from "../shared/protocol";
 import type { AuthState, ChatMessage, ClientReportKind, ClientReportStatus, CommunityConfig, DirectContact, DirectMessage, DirectMessageContextMenu, DiscordMemberPreview, DiscordStatus, DiscordTemplatePreview, KcordProfile, LocalGuestProfile, LoginHandoff, Member, ScreenSenderBinding, UserContextMenu } from "./types";
 import { type FormEvent, type CSSProperties, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Socket, io } from "socket.io-client";
@@ -306,6 +309,40 @@ export default function App() {
     : null;
   const serverMuted = currentMember?.serverMuted === true;
   const serverDeafened = currentMember?.serverDeafened === true;
+  const {
+    sounds: soundboardSounds,
+    setSounds: setSoundboardSounds,
+    effectsVolume,
+    setEffectsVolume,
+    playingByPeer,
+    onSoundPlayed,
+  } = useSoundboard({
+    outputDeviceId,
+    outputVolume,
+    deafened: deafened || serverDeafened,
+    voiceChannel,
+    volumeForPeer: (peerId) => {
+      const sender = peerId === socketRef.current?.id ? undefined : members.find((member) => member.socketId === peerId);
+      return sender ? userVolumes[memberVolumeKey(sender)] ?? 100 : 100;
+    },
+  });
+  const [showSoundboard, setShowSoundboard] = useState(false);
+  const closeSoundboard = useCallback(() => setShowSoundboard(false), []);
+  useEffect(() => { if (!voiceChannel) setShowSoundboard(false); }, [voiceChannel]);
+  const soundboardBlockedReason = voiceChannel && voiceChannel === community.afkChannelId
+    ? "O canal de ausentes não tem efeitos sonoros."
+    : serverMuted || serverDeafened
+      ? "O servidor silenciou você."
+      : deafened
+        ? "Reative o áudio para usar os efeitos."
+        : !micEnabled
+          ? "Ligue o microfone para usar os efeitos."
+          : "";
+  const playSoundboardEffect = (soundId: string) => {
+    socketRef.current?.emit("soundboard:play", { soundId }, (result: { ok: boolean; error?: string }) => {
+      if (!result?.ok) setNotice(result?.error ?? "Não foi possível tocar o efeito.");
+    });
+  };
   const {
     inputMode,
     setInputMode,
@@ -1037,7 +1074,7 @@ export default function App() {
       resetRemoteVoiceConnections();
       setNotice(reason === "io server disconnect" ? "Sessão encerrada pelo servidor." : "Conexão interrompida. Tentando reconectar…");
     });
-    socket.on("session:ready", (payload: { messages: ChatMessage[]; channelUnread?: Record<string, number>; directMessages?: DirectMessage[]; directUnread?: Record<string, number>; members: Member[]; community: CommunityConfig; voiceEq?: { gains?: number[] }; clientBuild?: string | null }) => {
+    socket.on("session:ready", (payload: { messages: ChatMessage[]; channelUnread?: Record<string, number>; directMessages?: DirectMessage[]; directUnread?: Record<string, number>; members: Member[]; community: CommunityConfig; voiceEq?: { gains?: number[] }; soundboard?: SoundboardSound[]; clientBuild?: string | null }) => {
       if (payload.clientBuild && loadedClientBuild && payload.clientBuild !== loadedClientBuild) {
         // A reload rejoins the voice room, but would end a live screen or camera.
         if (screenRef.current || cameraRef.current) {
@@ -1051,6 +1088,7 @@ export default function App() {
       setMembers(normalizeMembers(payload.members));
       setCommunity(payload.community);
       if (payload.voiceEq?.gains?.length === VOICE_EQ_BANDS.length) setVoiceEq(payload.voiceEq.gains);
+      setSoundboardSounds(payload.soundboard ?? []);
       const resumeChannelId = voiceChannelRef.current;
       const reloadChannelId = !resumeChannelId ? reloadVoiceChannelRef.current : null;
       if (resumeChannelId && payload.community.voiceChannels.some((channel) => channel.id === resumeChannelId)) {
@@ -1093,6 +1131,8 @@ export default function App() {
     socket.on("voice:eq", (next: { gains?: number[] }) => {
       if (next?.gains?.length === VOICE_EQ_BANDS.length) setVoiceEq(next.gains);
     });
+    socket.on("soundboard:update", (sounds: SoundboardSound[]) => setSoundboardSounds(sounds));
+    socket.on("soundboard:played", (played: SoundboardPlayed) => onSoundPlayed(played));
     socket.on("community:update", (nextCommunity: CommunityConfig) => {
       setCommunity(nextCommunity);
       setNotice(`A estrutura de ${nextCommunity.name} foi atualizada.`);
@@ -1155,7 +1195,7 @@ export default function App() {
       peersRef.current.forEach((peer) => peer.close());
       peersRef.current.clear();
     };
-  }, [authState?.user?.avatarUrl, closePeer, isLiveKitChannel, joinLiveKit, joined, kcordProfile?.avatarUrl, liveKitActiveRef, loadSession, localGuestMode, localGuestProfile, name, normalizeMembers, onChatDelete, onChatMessage, onChatReadState, onChatUpdate, onDirectDelete, onDirectIdentityRemoved, onDirectMessage, onRtcSignal, onScreenAvailable, onScreenList, onScreenStop, onScreenThumbnail, onTrackMeta, onVoicePeers, resetRemoteVoiceConnections]);
+  }, [authState?.user?.avatarUrl, closePeer, isLiveKitChannel, joinLiveKit, joined, kcordProfile?.avatarUrl, liveKitActiveRef, loadSession, localGuestMode, localGuestProfile, name, normalizeMembers, onChatDelete, onChatMessage, onChatReadState, onChatUpdate, onDirectDelete, onDirectIdentityRemoved, onDirectMessage, onRtcSignal, onScreenAvailable, onScreenList, onScreenStop, onScreenThumbnail, onSoundPlayed, onTrackMeta, onVoicePeers, resetRemoteVoiceConnections, setSoundboardSounds]);
 
   const openUserContextMenu = (event: ReactMouseEvent<HTMLElement>, member: Member) => {
     if (member.socketId === socketRef.current?.id) return;
@@ -1875,6 +1915,7 @@ export default function App() {
                         onContextMenu={(event) => openUserContextMenu(event, member)}
                       >
                         <UserAvatar name={member.name} url={member.avatarUrl} className="voice-member-avatar" />{member.name}
+                        {playingByPeer[member.socketId] && <em className="voice-member-sound" title={`Tocando ${playingByPeer[member.socketId].name}`}><SoundEmoji sound={playingByPeer[member.socketId]} /></em>}
                         {member.screenSharing && <b>AO VIVO</b>}
                         {member.cameraEnabled && <b>CAM</b>}
                         {(member.micEnabled === false || member.deafened) && (
@@ -1912,7 +1953,7 @@ export default function App() {
               <button type="button" className={cameraStream ? "active" : ""} title={cameraStream ? "Desligar câmera" : "Ligar câmera"} onClick={() => void toggleCamera()}><CallIcon kind="camera" /></button>
               <button type="button" className={screenStream ? "active screen-stop" : ""} title={screenStream ? "Parar compartilhamento" : "Compartilhar tela"} onClick={() => void toggleScreen()}><CallIcon kind="screen" /></button>
               <button type="button" disabled title="Atividades (em breve)" aria-label="Atividades, ainda não implementadas"><CallIcon kind="activities" /></button>
-              <button type="button" disabled title="Efeitos sonoros (em breve)" aria-label="Efeitos sonoros, ainda não implementados"><CallIcon kind="effects" /></button>
+              <button type="button" className={showSoundboard ? "active" : ""} title="Efeitos sonoros" aria-label="Efeitos sonoros" aria-expanded={showSoundboard} onClick={() => setShowSoundboard((current) => !current)}><CallIcon kind="effects" /></button>
             </div>
           </section>
         )}
@@ -2308,10 +2349,21 @@ export default function App() {
           <button className={`camera-action ${cameraStream ? "active" : ""}`} title={cameraStream ? "Parar live" : "Iniciar live"} aria-label={cameraStream ? "Parar live" : "Iniciar live"} onClick={() => void toggleCamera()} disabled={!voiceChannel}><CallIcon kind="camera" /><small>Live</small></button>
           <button className={`screen-action ${screenStream ? "active screen-stop" : ""}`} title={screenStream ? "Parar compartilhamento" : "Compartilhar tela"} aria-label={screenStream ? "Parar compartilhamento" : "Compartilhar tela"} onClick={() => void toggleScreen()} disabled={!voiceChannel}><CallIcon kind="screen" /><small>{screenStream ? "Parar" : "Tela"}</small></button>
           <button className="desktop-call-action" title="Tela cheia" aria-label="Tela cheia" onClick={() => void toggleFullscreen()} disabled={!voiceChannel}><CallIcon kind="expand" /></button>
-          <button className="sound-action mobile-call-action" title="Tocar som (em breve)" aria-label="Tocar som, ainda não implementado" disabled><CallIcon kind="sound" /><small>Som</small></button>
+          <button type="button" className={`sound-action mobile-call-action ${showSoundboard ? "active" : ""}`} title="Efeitos sonoros" aria-label="Efeitos sonoros" aria-expanded={showSoundboard} onClick={() => setShowSoundboard((current) => !current)}><CallIcon kind="sound" /><small>Som</small></button>
           <button title="Desligar" aria-label="Desligar" className="hangup hangup-action" onClick={leaveVoice}><CallIcon kind="hangup" /><small>Sair</small></button>
         </div>
       </footer>}
+
+      {voiceChannel && showSoundboard && (
+        <SoundboardPanel
+          sounds={soundboardSounds}
+          volume={effectsVolume}
+          blockedReason={soundboardBlockedReason}
+          onVolumeChange={setEffectsVolume}
+          onPlay={playSoundboardEffect}
+          onClose={closeSoundboard}
+        />
+      )}
 
       {userContextMenu && (
         <section
@@ -3064,6 +3116,15 @@ export default function App() {
               )}
               {memberImportMessage && <p className="member-import-success">{memberImportMessage}</p>}
             </section>
+            {discordStatus?.connected && discordStatus.purpose === "admin" && selectedGuildId && (
+              <section className="member-import">
+                <div className="member-import-heading">
+                  <div><span>ETAPA 3</span><h3>Importar efeitos sonoros</h3></div>
+                </div>
+                <p>O bot copia o painel de efeitos sonoros do servidor selecionado acima. Eles ficam disponíveis nas salas de voz.</p>
+                <SoundboardImport key={selectedGuildId} guildId={selectedGuildId} />
+              </section>
+            )}
           </section>
         </div>
       )}

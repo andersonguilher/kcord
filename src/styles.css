@@ -939,6 +939,29 @@ button { border-radius: 4px; }
 .sidebar-media-actions button.active { background: #23a559; color: white; }
 .sidebar-media-actions button:disabled { opacity: .38; cursor: not-allowed; }
 .sidebar-media-actions .call-icon { width: 19px; height: 19px; }
+.soundboard-panel { position: fixed; z-index: 90; left: 80px; bottom: 150px; width: min(360px, calc(100vw - 24px)); max-height: min(480px, calc(100vh - 180px)); display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #1f2023; border-radius: 10px; background: #2b2d31; color: #dbdee1; box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+.soundboard-panel header { display: flex; align-items: center; justify-content: space-between; }
+.soundboard-panel header button { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #b5bac1; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.soundboard-panel header button:hover { background: #35373c; color: white; }
+.soundboard-panel input[type="search"] { width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: #1e1f22; color: #f2f3f5; }
+.soundboard-volume { display: flex; align-items: center; gap: 8px; color: #b5bac1; font-size: .72rem; }
+.soundboard-volume input { flex: 1; min-width: 0; }
+.soundboard-volume output { width: 34px; text-align: right; }
+.soundboard-note { margin: 0; color: #b5bac1; font-size: .74rem; line-height: 1.45; }
+.soundboard-grid { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-content: start; }
+.soundboard-grid button { min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: 6px; background: #383a40; color: #f2f3f5; font-size: .76rem; text-align: left; cursor: pointer; }
+.soundboard-grid button:hover:not(:disabled) { background: #404249; }
+.soundboard-grid button:active:not(:disabled) { background: #5865f2; }
+.soundboard-grid button:disabled { opacity: .4; cursor: not-allowed; }
+.soundboard-grid button > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sound-emoji { width: 20px; height: 20px; flex: 0 0 20px; display: inline-grid; place-items: center; object-fit: contain; font-style: normal; line-height: 1; }
+.voice-member-sound { display: inline-flex; margin-left: 6px; font-style: normal; }
+.voice-members .voice-member-sound .sound-emoji { min-height: 0; display: inline-grid; font-size: .95rem; }
+.member-preview ul.soundboard-preview li { justify-content: flex-start; align-items: center; gap: 10px; }
+.member-preview .soundboard-note { padding: 12px 13px 0; }
+@media (max-width: 720px) {
+  .soundboard-panel { left: 8px; right: 8px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 60svh; }
+}
 .waveform { gap: 2px; }
 .waveform i { width: 3px; border-radius: 2px; background: #80848e; }
 .connected .waveform i { background: #23a559; }
@@ -1297,7 +1320,7 @@ button { border-radius: 4px; }
   .voice-actions .camera-action { order: 1; }
   .voice-actions .screen-action { order: 2; }
   .voice-actions .mic-action { order: 3; }
-  .voice-actions .sound-action { order: 4; opacity: .48; }
+  .voice-actions .sound-action { order: 4; }
   .voice-actions .hangup-action { order: 5; }
   .voice-actions button.hangup { width: 58px; flex-basis: 58px; border-radius: 18px; }
 }

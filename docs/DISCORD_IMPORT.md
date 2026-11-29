@@ -40,6 +40,19 @@ Discord's API. The local implementation requires owner/Manage Server OAuth appro
 shows a preview, ignores bots, and persists only pending identities after explicit
 confirmation. It must never be replaced by a self-bot or pasted user token.
 
+### 4. Soundboard effects (authorized bot)
+
+The owner picks a server they manage, previews its soundboard and confirms. The
+bot reads `List Guild Soundboard Sounds` (no extra permission) and the server
+downloads each file from Discord's CDN into `data/soundboard/`.
+
+- Kept: sound ID, name, volume and emoji. A custom emoji is shown from Discord's CDN.
+- Ignored: who created each sound.
+- Only MP3 and Ogg content up to 1 MB is stored, checked by its first bytes.
+- A new import replaces the KCord soundboard. A sound that fails to download keeps
+  its previous copy; when none downloads, or the server has no sounds, nothing changes.
+- Discord's built-in default sounds are not part of a server and are not imported.
+
 ## Members and login identity
 
 Server Templates do not contain members. To migrate membership, a Kafcord-owned
