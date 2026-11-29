@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { KEPT_ATTACHMENT_EXPIRY } from "../shared/channel-rules.ts";
 
 export type ChatMessage = {
   id: string;
@@ -320,6 +321,29 @@ export class ChatStore {
           file_expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', (sent_at_ms + ?) / 1000.0, 'unixepoch')
       WHERE file_url IS NOT NULL AND file_expires_at_ms IS NULL
     `).run(retentionMs, retentionMs);
+  }
+
+  /**
+   * Makes the attachments of these channels permanent while their file is stored.
+   * One already marked as removed comes back when its file is in the folder again.
+   */
+  keepChannelAttachments(channelIds: string[], isStored: (url: string, size: number) => boolean) {
+    const select = this.database.prepare(`
+      SELECT id, file_url, file_size, file_deleted FROM public_messages
+      WHERE channel_id = ? AND file_url IS NOT NULL AND (file_deleted = 1 OR file_expires_at IS NOT ?)
+    `);
+    const keep = this.database.prepare("UPDATE public_messages SET file_expires_at = ?, file_expires_at_ms = ?, file_deleted = 0 WHERE id = ?");
+    const result = { kept: 0, restored: 0 };
+    for (const channelId of channelIds) {
+      const rows = select.all(channelId, KEPT_ATTACHMENT_EXPIRY) as { id: string; file_url: string; file_size: number; file_deleted: number }[];
+      for (const row of rows) {
+        if (!isStored(row.file_url, row.file_size)) continue;
+        keep.run(KEPT_ATTACHMENT_EXPIRY, timestamp(KEPT_ATTACHMENT_EXPIRY), row.id);
+        if (row.file_deleted === 1) result.restored += 1;
+        else result.kept += 1;
+      }
+    }
+    return result;
   }
 
   attachmentByUrl(url: string) {

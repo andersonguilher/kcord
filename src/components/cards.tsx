@@ -1,3 +1,4 @@
+import { isKeptAttachment } from "../../shared/channel-rules";
 import { formatFileExpiry, formatSize, formatTime, linkHostname } from "../lib/format";
 import { requestLinkPreview } from "../lib/linkPreview";
 import type { FileAttachment, LinkPreview } from "../types";
@@ -79,8 +80,7 @@ export function ScreenshotCard({ file, author, authorAvatarUrl, sentAt }: {
       </button>
       <span className="link-card-body">
         <span className="link-card-note">
-          {formatSize(file.size)}{file.expiresAt ? ` · disponível até ${formatFileExpiry(file.expiresAt)}` : ""}
-          <a href={file.url} target="_blank" rel="noreferrer">Baixar original</a>
+          {formatSize(file.size)}{file.expiresAt && !isKeptAttachment(file.expiresAt) ? ` · disponível até ${formatFileExpiry(file.expiresAt)}` : ""}
         </span>
         <span className="link-card-meta">
           <UserAvatar name={author} url={authorAvatarUrl} className="avatar link-card-avatar" />
