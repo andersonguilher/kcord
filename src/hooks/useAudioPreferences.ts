@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 
 /**
  * Audio devices and the settings people tune in Settings > Voice (volumes,
- * sensitivity, noise suppression, echo cancellation, voice leveling). Every
+ * sensitivity, noise suppression, voice filter, echo cancellation, voice
+ * leveling). Every
  * value is restored from, and saved to, localStorage.
  */
 export function useAudioPreferences() {
@@ -14,6 +15,7 @@ export function useAudioPreferences() {
   const [outputVolume, setOutputVolume] = useState(() => Number(localStorage.getItem("kafcord:output-volume") ?? 100));
   const [inputSensitivity, setInputSensitivity] = useState(() => Number(localStorage.getItem("kafcord:input-sensitivity") ?? 55));
   const [noiseSuppression, setNoiseSuppression] = useState(() => localStorage.getItem("kafcord:noise-suppression") !== "false");
+  const [voiceFilter, setVoiceFilter] = useState(() => localStorage.getItem("kafcord:voice-filter") !== "false");
   const [echoCancellation, setEchoCancellation] = useState(() => localStorage.getItem("kafcord:echo-cancellation") !== "false");
   const [voiceLeveling, setVoiceLeveling] = useState(() => localStorage.getItem("kafcord:voice-leveling") !== "false");
 
@@ -23,6 +25,7 @@ export function useAudioPreferences() {
   useEffect(() => { localStorage.setItem("kafcord:output-volume", String(outputVolume)); }, [outputVolume]);
   useEffect(() => { localStorage.setItem("kafcord:input-sensitivity", String(inputSensitivity)); }, [inputSensitivity]);
   useEffect(() => { localStorage.setItem("kafcord:noise-suppression", String(noiseSuppression)); }, [noiseSuppression]);
+  useEffect(() => { localStorage.setItem("kafcord:voice-filter", String(voiceFilter)); }, [voiceFilter]);
   useEffect(() => { localStorage.setItem("kafcord:echo-cancellation", String(echoCancellation)); }, [echoCancellation]);
   useEffect(() => { localStorage.setItem("kafcord:voice-leveling", String(voiceLeveling)); }, [voiceLeveling]);
 
@@ -58,6 +61,8 @@ export function useAudioPreferences() {
     setInputSensitivity,
     noiseSuppression,
     setNoiseSuppression,
+    voiceFilter,
+    setVoiceFilter,
     echoCancellation,
     setEchoCancellation,
     voiceLeveling,

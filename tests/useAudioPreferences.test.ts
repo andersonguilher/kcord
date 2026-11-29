@@ -47,6 +47,7 @@ describe("useAudioPreferences", () => {
       outputVolume: 100,
       inputSensitivity: 55,
       noiseSuppression: true,
+      voiceFilter: true,
       echoCancellation: true,
       voiceLeveling: true,
     });
@@ -60,6 +61,7 @@ describe("useAudioPreferences", () => {
     localStorage.setItem("kafcord:noise-suppression", "false");
     localStorage.setItem("kafcord:echo-cancellation", "yes");
     localStorage.setItem("kafcord:voice-leveling", "false");
+    localStorage.setItem("kafcord:voice-filter", "false");
     const { result } = renderHook(() => useAudioPreferences());
     expect(result.current).toMatchObject({
       inputDeviceId: "mic-2",
@@ -68,6 +70,7 @@ describe("useAudioPreferences", () => {
       noiseSuppression: false,
       echoCancellation: true,
       voiceLeveling: false,
+      voiceFilter: false,
     });
   });
 
@@ -82,8 +85,9 @@ describe("useAudioPreferences", () => {
       result.current.setNoiseSuppression(false);
       result.current.setEchoCancellation(false);
       result.current.setVoiceLeveling(false);
+      result.current.setVoiceFilter(false);
     });
-    expect(Object.fromEntries(["audio-input", "audio-output", "input-volume", "output-volume", "input-sensitivity", "noise-suppression", "echo-cancellation", "voice-leveling"]
+    expect(Object.fromEntries(["audio-input", "audio-output", "input-volume", "output-volume", "input-sensitivity", "noise-suppression", "echo-cancellation", "voice-leveling", "voice-filter"]
       .map((key) => [key, localStorage.getItem(`kafcord:${key}`)]))).toEqual({
       "audio-input": "mic-1",
       "audio-output": "out-2",
@@ -93,6 +97,7 @@ describe("useAudioPreferences", () => {
       "noise-suppression": "false",
       "echo-cancellation": "false",
       "voice-leveling": "false",
+      "voice-filter": "false",
     });
   });
 

@@ -448,6 +448,8 @@ try {
   await step("audio settings: the microphone test starts and stops", async () => {
     await ana.getByRole("button", { name: "Teste do microfone" }).click();
     await ana.getByRole("button", { name: "Parar teste" }).waitFor({ timeout: 10_000 });
+    // The voice filter downloads its model and takes over the microphone.
+    await ana.getByText("Ativo: removendo sons que não são voz.").waitFor({ timeout: 30_000 });
     await ana.getByRole("button", { name: "Parar teste" }).click();
     await ana.getByRole("button", { name: "Teste do microfone" }).waitFor();
     await ana.locator(".audio-dialog").getByRole("button", { name: "Fechar" }).click();

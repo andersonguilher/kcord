@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isAppleMobile } from "../lib/device";
 import { audioConstraints } from "../lib/media";
-import type { SinkAudioElement } from "../types";
+import { attachVoiceFilter, VOICE_FILTER_SAMPLE_RATE, type VoiceFilterStatus } from "../lib/voiceFilter";
+import { createVoiceGate, type VoiceGate } from "../lib/voiceGate";
+import type { InputMode, SinkAudioElement } from "../types";
 
 type AudioTestOptions = {
   inputDeviceId: string;
   outputDeviceId: string;
   inputVolume: number;
+  inputSensitivity: number;
+  inputMode: InputMode;
+  voiceFilter: boolean;
   outputVolume: number;
   echoCancellation: boolean;
   noiseSuppression: boolean;
@@ -18,6 +24,9 @@ export function useAudioTests({
   inputDeviceId,
   outputDeviceId,
   inputVolume,
+  inputSensitivity,
+  inputMode,
+  voiceFilter,
   outputVolume,
   echoCancellation,
   noiseSuppression,
@@ -25,20 +34,29 @@ export function useAudioTests({
   setAudioSettingsError,
 }: AudioTestOptions) {
   const [testingMicrophone, setTestingMicrophone] = useState(false);
-  // The mic test plays back through the same chain as call voices (owner
-  // equalizer and leveling), so you hear yourself as the others hear you.
+  // The mic test plays back through the voice filter, the voice activity gate and
+  // the same chain as call voices (owner equalizer and leveling), so you hear
+  // yourself as the others hear you.
   const [microphoneTestStream, setMicrophoneTestStream] = useState<MediaStream | null>(null);
   const [testingOutput, setTestingOutput] = useState(false);
   const [microphoneLevel, setMicrophoneLevel] = useState(0);
   const microphoneTestStreamRef = useRef<MediaStream | null>(null);
   const microphoneTestContextRef = useRef<AudioContext | null>(null);
   const microphoneTestFrameRef = useRef<number | null>(null);
+  const microphoneTestGateRef = useRef<VoiceGate | null>(null);
+  const microphoneTestRouteRef = useRef<{ from: AudioNode; to: AudioNode } | null>(null);
+  const detachTestFilterRef = useRef<() => void>(() => undefined);
+  const [testFilterStatus, setTestFilterStatus] = useState<VoiceFilterStatus>("off");
 
   const stopMicrophoneTest = useCallback(() => {
     if (microphoneTestFrameRef.current !== null) cancelAnimationFrame(microphoneTestFrameRef.current);
     microphoneTestFrameRef.current = null;
     microphoneTestStreamRef.current?.getTracks().forEach((track) => track.stop());
     microphoneTestStreamRef.current = null;
+    detachTestFilterRef.current();
+    microphoneTestRouteRef.current = null;
+    microphoneTestGateRef.current?.stop();
+    microphoneTestGateRef.current = null;
     if (microphoneTestContextRef.current) void microphoneTestContextRef.current.close();
     microphoneTestContextRef.current = null;
     setTestingMicrophone(false);
@@ -47,6 +65,23 @@ export function useAudioTests({
   }, []);
 
   useEffect(() => () => stopMicrophoneTest(), [stopMicrophoneTest]);
+
+  // The filter can be switched on and off while listening, to compare.
+  useEffect(() => {
+    const route = microphoneTestRouteRef.current;
+    if (!testingMicrophone || !voiceFilter || !route) {
+      setTestFilterStatus("off");
+      return;
+    }
+    const detach = attachVoiceFilter(route.from, route.to, setTestFilterStatus);
+    detachTestFilterRef.current = detach;
+    return detach;
+  }, [testingMicrophone, voiceFilter]);
+
+  // The sensitivity slider can be tuned while listening.
+  useEffect(() => {
+    microphoneTestGateRef.current?.configure({ sensitivity: inputSensitivity, gating: inputMode === "voice" });
+  }, [inputMode, inputSensitivity]);
 
   const toggleMicrophoneTest = async () => {
     if (testingMicrophone) {
@@ -59,18 +94,34 @@ export function useAudioTests({
         audio: audioConstraints(inputDeviceId, echoCancellation, noiseSuppression),
         video: false,
       });
-      const context = new AudioContext();
+      const context = new AudioContext(isAppleMobile() ? undefined : { sampleRate: VOICE_FILTER_SAMPLE_RATE });
       const analyser = context.createAnalyser();
       const inputGain = context.createGain();
       const monitorDestination = context.createMediaStreamDestination();
       analyser.fftSize = 256;
       inputGain.gain.value = inputVolume / 100;
-      context.createMediaStreamSource(stream).connect(inputGain);
+      const source = context.createMediaStreamSource(stream);
+      source.connect(inputGain);
       inputGain.connect(analyser);
-      inputGain.connect(monitorDestination);
       microphoneTestStreamRef.current = stream;
       microphoneTestContextRef.current = context;
       if (context.state === "suspended") await context.resume();
+      const gate = isAppleMobile() ? null : await createVoiceGate(context, { sensitivity: inputSensitivity, gating: inputMode === "voice" });
+      // The test was stopped while it was still starting.
+      if (microphoneTestContextRef.current !== context) return;
+      microphoneTestGateRef.current = gate;
+      if (isAppleMobile()) {
+        inputGain.connect(monitorDestination);
+      } else {
+        // The meter keeps showing the whole input; only what you hear is processed.
+        const monitorGain = context.createGain();
+        monitorGain.gain.value = inputVolume / 100;
+        const entry = gate?.node ?? monitorGain;
+        source.connect(entry);
+        gate?.node.connect(monitorGain);
+        monitorGain.connect(monitorDestination);
+        microphoneTestRouteRef.current = { from: source, to: entry };
+      }
       setMicrophoneTestStream(monitorDestination.stream);
       const samples = new Uint8Array(analyser.fftSize);
       setTestingMicrophone(true);
@@ -123,6 +174,7 @@ export function useAudioTests({
 
   return {
     testingMicrophone,
+    testFilterStatus,
     microphoneTestStream,
     testingOutput,
     microphoneLevel,
