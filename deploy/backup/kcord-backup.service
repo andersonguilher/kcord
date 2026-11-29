@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the KCord database, uploads and sound effects
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/opt/kafcord/bin/kcord-backup.sh

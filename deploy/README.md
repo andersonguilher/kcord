@@ -32,6 +32,29 @@ by UID/GID `1000:1000`. Back up both directories before changing ownership or
 switching from PM2. Keep the previous release and PM2 definition available until
 the public health and smoke checks pass.
 
+## Nightly backup
+
+`deploy/backup/` copies the database (with SQLite's backup API, then an integrity
+check), `shared/uploads/` and `shared/data/soundboard/` every night at about 04:15
+into `/opt/kafcord/shared/backups/auto/<date-time>/`, readable only by root, and
+keeps the last 14. The copies are on the same disk, so copy them elsewhere to
+survive the loss of the server. Install it once on the host:
+
+```bash
+install -D -m 755 deploy/backup/kcord-backup.sh /opt/kafcord/bin/kcord-backup.sh
+install -m 644 deploy/backup/kcord-backup.service deploy/backup/kcord-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now kcord-backup.timer
+```
+
+Run one now: `systemctl start kcord-backup.service`. Logs:
+`journalctl -u kcord-backup`.
+
+To restore, stop the container, replace `shared/data/kafcord.sqlite` with the
+unpacked copy (removing its `-wal` and `-shm` files), unpack `uploads.tgz` into
+`shared/` and `soundboard.tgz` into `shared/data/`, keep owner `1000:1000`, and
+start the container.
+
 ## Server bandwidth metrics
 
 The owner panel shows the server's total bandwidth in two parts:
