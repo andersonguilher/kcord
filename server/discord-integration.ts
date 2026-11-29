@@ -304,6 +304,25 @@ function guildForSession(session: AuthSession, guildId: string) {
   return session.guilds.find((guild) => guild.id === guildId && canManageGuild(guild));
 }
 
+/**
+ * Lets the owner import something from a server they manage (the same rule as
+ * the member import); answers the request itself when it is not allowed.
+ */
+export function authorizeGuildImport(request: Request, response: Response, guildId: string) {
+  const session = requireOwnerSession(request, response);
+  if (!session) return false;
+  if (!guildForSession(session, guildId)) {
+    response.status(403).json({ error: "Você precisa ser proprietário ou ter Gerenciar servidor." });
+    return false;
+  }
+  return true;
+}
+
+/** The raw soundboard list of a server, read by the Kafcord bot. */
+export function fetchGuildSoundboard(guildId: string) {
+  return discordFetch<unknown>(`/guilds/${encodeURIComponent(guildId)}/soundboard-sounds`, configuration().botToken, "Bot");
+}
+
 class OAuthHttpError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(`A troca do código OAuth falhou (HTTP ${status}${code ? `, ${code}` : ""}).`);

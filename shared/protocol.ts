@@ -133,6 +133,28 @@ export const liveKitTokenRequestSchema = z.object({
   channelId: text(40, { trim: true }),
 });
 
+/** `soundboard:play`: the sender asks the voice room to play one soundboard effect. */
+export const soundboardPlaySchema = z.object({ soundId: text(20, { trim: true }) });
+
+/** Body of `POST /api/discord/soundboard/preview` and `/apply` (which also needs the confirmation). */
+export const soundboardImportSchema = z.object({
+  guildId: text(20, { trim: true }),
+  confirmation: text(40),
+});
+
+/** One soundboard effect, as sent in `session:ready` and `soundboard:update`. */
+export type SoundboardSound = {
+  id: string;
+  name: string;
+  /** The sound's own volume, from 0 to 1. */
+  volume: number;
+  emoji: string | null;
+  emojiUrl: string | null;
+};
+
+/** `soundboard:played`: which effect the room should play, and which connection sent it. */
+export type SoundboardPlayed = { soundId: string; peerId: string };
+
 export type ChatSendPayload = z.output<typeof chatSendSchema>;
 export type ChatEditPayload = z.output<typeof chatEditSchema>;
 export type ChatReactPayload = z.output<typeof chatReactSchema>;
