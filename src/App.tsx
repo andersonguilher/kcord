@@ -2368,6 +2368,7 @@ export default function App() {
           sounds={soundboardSounds}
           volume={effectsVolume}
           blockedReason={soundboardBlockedReason}
+          canManage={Boolean(authState?.canImportDiscordModel && !localGuestMode)}
           onVolumeChange={setEffectsVolume}
           onPlay={playSoundboardEffect}
           onClose={closeSoundboard}

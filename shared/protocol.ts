@@ -142,6 +142,12 @@ export const soundboardImportSchema = z.object({
   confirmation: text(40),
 });
 
+/** Fields sent with the file in `POST /api/soundboard/sounds`. */
+export const soundboardUploadSchema = z.object({
+  name: text(32, { trim: true }),
+  emoji: text(16, { trim: true }),
+});
+
 /** One soundboard effect, as sent in `session:ready` and `soundboard:update`. */
 export type SoundboardSound = {
   id: string;
@@ -150,6 +156,8 @@ export type SoundboardSound = {
   volume: number;
   emoji: string | null;
   emojiUrl: string | null;
+  /** Uploaded to KCord rather than imported from Discord; only these can be deleted. */
+  custom?: boolean;
 };
 
 /** `soundboard:played`: which effect the room should play, and which connection sent it. */

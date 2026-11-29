@@ -13,6 +13,7 @@ import type { Member } from "../server/types.ts";
 
 const mp3 = new Uint8Array([0xff, 0xfb, 0x90, 0x64, 0, 0, 0, 0]);
 const ogg = new Uint8Array([...Buffer.from("OggS"), 0, 0, 0, 0]);
+const wav = new Uint8Array(Buffer.from("RIFF\0\0\0\0WAVEfmt "));
 const discordList = {
   items: [
     { sound_id: "900000000000000001", name: "Buzina", volume: 0.5, emoji_id: null, emoji_name: "📣" },
@@ -45,7 +46,9 @@ const store = () => createSoundboardStore(state, join(directory, "soundboard"));
 const storedFiles = () => readdirSync(join(directory, "soundboard")).sort();
 
 describe("soundboard files", () => {
-  it("accepts only MP3 and Ogg content", () => {
+  it("accepts only MP3, Ogg and WAV content", () => {
+    expect(sniffSoundFormat(wav)).toBe("wav");
+    expect(sniffSoundFormat(new Uint8Array(Buffer.from("RIFF\0\0\0\0AVI ")))).toBeNull();
     expect(sniffSoundFormat(mp3)).toBe("mp3");
     expect(sniffSoundFormat(new Uint8Array(Buffer.from("ID3\u0004rest")))).toBe("mp3");
     expect(sniffSoundFormat(ogg)).toBe("ogg");
@@ -103,6 +106,33 @@ describe("soundboard files", () => {
   });
 });
 
+describe("uploaded effects", () => {
+  it("are kept with their own ID, survive restarts and a new Discord import", async () => {
+    const soundboard = store();
+    const added = soundboard.add({ name: "Trem de pouso", emoji: "🛬", bytes: wav });
+    expect(added).toMatchObject({ name: "Trem de pouso", emoji: "🛬", emojiUrl: null, volume: 1, custom: true });
+    expect(added?.id).toMatch(/^\d{12}$/);
+    await soundboard.replace(parseDiscordSounds(discordList), download);
+    expect(store().list().map((sound) => sound.name)).toEqual(["Aplauso", "Buzina", "Trem de pouso"]);
+    expect(storedFiles()).toContain(`${added?.id}.wav`);
+  });
+
+  it("refuses content that is not audio", () => {
+    expect(store().add({ name: "x", emoji: null, bytes: new Uint8Array(Buffer.from("<html>")) })).toBeNull();
+    expect(store().list()).toEqual([]);
+  });
+
+  it("can be deleted, unlike imported ones", async () => {
+    const soundboard = store();
+    await soundboard.replace(parseDiscordSounds(discordList), download);
+    const added = soundboard.add({ name: "Beep", emoji: null, bytes: mp3 });
+    expect(soundboard.remove("900000000000000001")).toBe(false);
+    expect(soundboard.remove(added?.id ?? "")).toBe(true);
+    expect(soundboard.list()).toHaveLength(2);
+    expect(storedFiles()).toEqual(["900000000000000001.mp3", "900000000000000002.ogg"]);
+  });
+});
+
 describe("soundboard routes", () => {
   async function listen(options: { signedIn?: boolean; allowed?: boolean; guildSounds?: unknown } = {}) {
     const soundboard = store();
@@ -112,6 +142,11 @@ describe("soundboard routes", () => {
     app.use(createSoundboardRouter({
       store: soundboard,
       isSignedIn: () => options.signedIn ?? true,
+      authorizeManage: (_request, response) => {
+        if (options.allowed ?? true) return true;
+        response.status(403).json({ error: "não" });
+        return false;
+      },
       authorizeImport: (_request, response) => {
         if (options.allowed ?? true) return true;
         response.status(403).json({ error: "não" });
@@ -159,6 +194,50 @@ describe("soundboard routes", () => {
     expect((await post("preview", { guildId: "1" })).status).toBe(403);
     expect((await post("apply", { guildId: "1", confirmation: "IMPORTAR EFEITOS" })).status).toBe(403);
     expect(soundboard.list()).toHaveLength(0);
+  });
+
+  const form = (fields: Record<string, string>, bytes?: Uint8Array) => {
+    const body = new FormData();
+    for (const [key, value] of Object.entries(fields)) body.append(key, value);
+    if (bytes) body.append("file", new Blob([new Uint8Array(bytes)]), "efeito.wav");
+    return body;
+  };
+
+  it("lets the owner upload, play and delete an effect", async () => {
+    const { base, soundboard, onUpdate } = await listen();
+    const created = await fetch(`${base}/api/soundboard/sounds`, { method: "POST", body: form({ name: "  Decolagem  ", emoji: "" }, wav) });
+    expect(created.status).toBe(201);
+    const { sound } = await created.json() as { sound: { id: string; name: string; emoji: string | null } };
+    expect(sound).toMatchObject({ name: "Decolagem", emoji: null });
+    expect(onUpdate).toHaveBeenLastCalledWith(soundboard.list());
+
+    const audio = await fetch(`${base}/api/soundboard/sounds/${sound.id}/audio`);
+    expect(audio.headers.get("content-type")).toBe("audio/wav");
+    expect(new Uint8Array(await audio.arrayBuffer())).toEqual(wav);
+
+    expect((await fetch(`${base}/api/soundboard/sounds/${sound.id}`, { method: "DELETE" })).status).toBe(204);
+    expect((await fetch(`${base}/api/soundboard/sounds/${sound.id}`, { method: "DELETE" })).status).toBe(404);
+    expect(soundboard.list()).toEqual([]);
+  });
+
+  it.each([
+    ["without a name", { name: " " }, wav, 400],
+    ["without a file", { name: "x" }, undefined, 400],
+    ["that is not audio", { name: "x" }, new Uint8Array(Buffer.from("<html>")), 415],
+    ["over the size limit", { name: "x" }, new Uint8Array(1024 * 1024 + 1), 413],
+  ])("refuses an upload %s", async (_label, fields, bytes, status) => {
+    const { base, soundboard, onUpdate } = await listen();
+    expect((await fetch(`${base}/api/soundboard/sounds`, { method: "POST", body: form(fields, bytes) })).status).toBe(status);
+    expect(soundboard.list()).toEqual([]);
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it("refuses uploads and deletions from anyone but the owner", async () => {
+    const { base, soundboard } = await listen({ allowed: false });
+    const kept = soundboard.add({ name: "x", emoji: null, bytes: wav });
+    expect((await fetch(`${base}/api/soundboard/sounds`, { method: "POST", body: form({ name: "y" }, wav) })).status).toBe(403);
+    expect((await fetch(`${base}/api/soundboard/sounds/${kept?.id}`, { method: "DELETE" })).status).toBe(403);
+    expect(soundboard.list()).toHaveLength(1);
   });
 
   it("never replaces the soundboard with an empty list", async () => {

@@ -363,6 +363,31 @@ try {
       poll();
     }), { what, advancing, timeout });
 
+  await step("voice: the owner uploads an effect, it reaches the other member, and can be deleted", async () => {
+    // One second of silence as a 8 kHz mono 8-bit WAV.
+    const samples = 8000;
+    const wav = Buffer.alloc(44 + samples, 128);
+    wav.write("RIFF", 0); wav.writeUInt32LE(36 + samples, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28);
+    wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write("data", 36); wav.writeUInt32LE(samples, 40);
+    await ana.locator('.sidebar-media-actions button[title="Efeitos sonoros"]').click();
+    await bia.locator('.sidebar-media-actions button[title="Efeitos sonoros"]').click();
+    if (await bia.getByRole("button", { name: "+ Adicionar efeito" }).count()) throw new Error("a regular member can add effects");
+    await ana.getByRole("button", { name: "+ Adicionar efeito" }).click();
+    await ana.getByLabel("Arquivo de áudio").setInputFiles({ name: "Decolagem.wav", mimeType: "audio/wav", buffer: wav });
+    await ana.getByRole("button", { name: "Enviar efeito" }).click();
+    const heard = bia.waitForResponse((response) => /\/api\/soundboard\/sounds\/\d{12}\/audio$/.test(response.url()) && response.ok(), { timeout: 10_000 });
+    await bia.locator(".soundboard-grid").getByRole("button", { name: "Decolagem" }).waitFor({ timeout: 10_000 });
+    // The server allows one effect per second.
+    await ana.waitForTimeout(1100);
+    await ana.locator(".soundboard-grid").getByRole("button", { name: "Decolagem", exact: false }).first().click();
+    await heard;
+    await ana.getByRole("button", { name: "Apagar o efeito Decolagem" }).click();
+    await bia.locator(".soundboard-grid").getByRole("button", { name: "Decolagem" }).waitFor({ state: "detached", timeout: 10_000 });
+    await ana.locator(".soundboard-panel").getByRole("button", { name: "Fechar efeitos sonoros" }).click();
+    await bia.locator(".soundboard-panel").getByRole("button", { name: "Fechar efeitos sonoros" }).click();
+  });
+
   await step("voice: the camera reaches the other member as live video, and stops with it", async () => {
     const anaCameraTile = bia.locator(".participant-tile.has-camera", { hasText: "Ana" });
     if (await anaCameraTile.count()) throw new Error("camera tile visible before the camera was turned on");

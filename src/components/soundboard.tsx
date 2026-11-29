@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import type { SoundboardSound } from "../../shared/protocol";
+import { MAX_SOUND_BYTES, MAX_SOUND_SECONDS } from "../../shared/soundboard-limits";
 
 export function SoundEmoji({ sound }: { sound: SoundboardSound }) {
   return sound.emojiUrl
@@ -9,17 +10,85 @@ export function SoundEmoji({ sound }: { sound: SoundboardSound }) {
 
 const searchable = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
 
+async function soundSeconds(file: File) {
+  const context = new AudioContext();
+  try {
+    return (await context.decodeAudioData(await file.arrayBuffer())).duration;
+  } finally {
+    void context.close();
+  }
+}
+
+/** Owner form that adds an audio file from this computer to the soundboard. */
+function SoundUpload({ onDone }: { onDone: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [name, setName] = useState("");
+  const [emoji, setEmoji] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const chooseFile = (chosen: File | null) => {
+    setFile(chosen);
+    setError("");
+    if (chosen && !name.trim()) setName(chosen.name.replace(/\.[^.]+$/, "").slice(0, 32));
+  };
+
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!file || !name.trim()) return setError("Escolha um arquivo e dê um nome ao efeito.");
+    if (file.size > MAX_SOUND_BYTES) return setError("O efeito excede o limite de 1 MB.");
+    setBusy(true);
+    setError("");
+    try {
+      const seconds = await soundSeconds(file).catch(() => null);
+      if (seconds === null) throw new Error("Não foi possível ler esse áudio. Use MP3, OGG ou WAV.");
+      if (seconds > MAX_SOUND_SECONDS + 0.5) throw new Error(`O efeito pode ter no máximo ${MAX_SOUND_SECONDS} segundos.`);
+      const body = new FormData();
+      body.append("name", name.trim());
+      body.append("emoji", emoji.trim());
+      body.append("file", file);
+      const response = await fetch("/api/soundboard/sounds", { method: "POST", body });
+      // Only 201 means it was saved: a server without this route answers 200 with the app page.
+      if (response.status !== 201) {
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(result.error ?? "Não foi possível enviar o efeito.");
+      }
+      onDone();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível enviar o efeito.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="soundboard-upload" onSubmit={(event) => void send(event)}>
+      <input type="file" accept=".mp3,.ogg,.wav,audio/mpeg,audio/ogg,audio/wav" aria-label="Arquivo de áudio" onChange={(event) => chooseFile(event.target.files?.[0] ?? null)} />
+      <div>
+        <input type="text" value={name} maxLength={32} placeholder="Nome do efeito" aria-label="Nome do efeito" onChange={(event) => setName(event.target.value)} />
+        <input type="text" value={emoji} maxLength={16} placeholder="Emoji" aria-label="Emoji do efeito (opcional)" onChange={(event) => setEmoji(event.target.value)} />
+      </div>
+      <p className="soundboard-note">MP3, OGG ou WAV, até 1 MB e {MAX_SOUND_SECONDS} segundos.</p>
+      {error && <p className="soundboard-note error" role="alert">{error}</p>}
+      <button type="submit" disabled={busy}>{busy ? "Enviando…" : "Enviar efeito"}</button>
+    </form>
+  );
+}
+
 /** The effects of the community, opened from the call controls. */
-export function SoundboardPanel({ sounds, volume, blockedReason, onVolumeChange, onPlay, onClose }: {
+export function SoundboardPanel({ sounds, volume, blockedReason, canManage, onVolumeChange, onPlay, onClose }: {
   sounds: SoundboardSound[];
   volume: number;
   /** Why this member cannot play effects right now; empty when they can. */
   blockedReason: string;
+  /** Whether this member may upload and delete effects. */
+  canManage: boolean;
   onVolumeChange: (volume: number) => void;
   onPlay: (soundId: string) => void;
   onClose: () => void;
 }) {
   const [search, setSearch] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [removalError, setRemovalError] = useState("");
   const query = searchable(search.trim());
   const visible = query ? sounds.filter((sound) => searchable(sound.name).includes(query)) : sounds;
 
@@ -28,6 +97,18 @@ export function SoundboardPanel({ sounds, volume, blockedReason, onVolumeChange,
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [onClose]);
+
+  const remove = async (sound: SoundboardSound) => {
+    if (!window.confirm(`Apagar o efeito "${sound.name}"?`)) return;
+    setRemovalError("");
+    const response = await fetch(`/api/soundboard/sounds/${encodeURIComponent(sound.id)}`, { method: "DELETE" }).catch(() => null);
+    if (response?.status !== 204) setRemovalError("Não foi possível apagar o efeito.");
+  };
+  const playButton = (sound: SoundboardSound) => (
+    <button key={sound.id} type="button" disabled={Boolean(blockedReason)} title={sound.name} onClick={() => onPlay(sound.id)}>
+      <SoundEmoji sound={sound} /><span>{sound.name}</span>
+    </button>
+  );
 
   return (
     <section className="soundboard-panel" role="dialog" aria-label="Efeitos sonoros">
@@ -41,17 +122,21 @@ export function SoundboardPanel({ sounds, volume, blockedReason, onVolumeChange,
         <input type="range" min="0" max="100" value={volume} onChange={(event) => onVolumeChange(Number(event.target.value))} />
         <output>{volume}%</output>
       </label>
+      {canManage && <button type="button" className="soundboard-add" aria-expanded={adding} onClick={() => setAdding((current) => !current)}>{adding ? "Cancelar" : "+ Adicionar efeito"}</button>}
+      {canManage && adding && <SoundUpload onDone={() => setAdding(false)} />}
+      {removalError && <p className="soundboard-note error" role="alert">{removalError}</p>}
       {blockedReason && <p className="soundboard-note" role="status">{blockedReason}</p>}
       {sounds.length === 0
-        ? <p className="soundboard-note">Nenhum efeito por aqui ainda. O dono pode importá-los em Importar modelo do Discord.</p>
+        ? <p className="soundboard-note">Nenhum efeito por aqui ainda. O dono pode enviá-los por aqui ou importá-los em Importar modelo do Discord.</p>
         : visible.length === 0
           ? <p className="soundboard-note">Nenhum efeito com esse nome.</p>
           : <div className="soundboard-grid">
-            {visible.map((sound) => (
-              <button key={sound.id} type="button" disabled={Boolean(blockedReason)} title={sound.name} onClick={() => onPlay(sound.id)}>
-                <SoundEmoji sound={sound} /><span>{sound.name}</span>
-              </button>
-            ))}
+            {visible.map((sound) => canManage && sound.custom
+              ? <div key={sound.id} className="sound-item">
+                {playButton(sound)}
+                <button type="button" className="sound-delete" title="Apagar efeito" aria-label={`Apagar o efeito ${sound.name}`} onClick={() => void remove(sound)}>×</button>
+              </div>
+              : playButton(sound))}
           </div>}
     </section>
   );
@@ -109,7 +194,7 @@ export function SoundboardImport({ guildId }: { guildId: string }) {
           <ul className="soundboard-preview">
             {preview.map((sound) => <li key={sound.id}><SoundEmoji sound={sound} /><strong>{sound.name}</strong></li>)}
           </ul>
-          <p className="soundboard-note">A importação substitui os efeitos que o KCord já tem.</p>
+          <p className="soundboard-note">A importação substitui os efeitos vindos do Discord. Os enviados do computador continuam.</p>
           <button type="button" className="apply-members" onClick={() => void apply()} disabled={busy}>
             {busy ? "Importando…" : `Importar ${preview.length} efeitos`}
           </button>
