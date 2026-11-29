@@ -1859,11 +1859,14 @@ html { -webkit-text-size-adjust: 100%; }
 .message-list.links-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 20px; align-content: start; }
 .links-grid > :not(.link-tile) { grid-column: 1 / -1; }
 .links-grid > .channel-intro { margin-bottom: 14px; }
-.message.link-tile { display: flex; flex-direction: column; margin: 0; padding: 0; border-radius: 14px; background: transparent; }
+.message.link-tile { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; border-radius: 14px; background: transparent; }
 .message.link-tile:hover { background: transparent; }
-.message.link-tile.pinned { box-shadow: 0 0 0 2px rgba(240,178,50,.55); }
-.link-tile .message-body:empty { display: none; }
-.link-tile .message-body { padding: 0 4px; }
+.link-tile.pinned .link-card { border-color: rgba(240,178,50,.75); box-shadow: 0 0 0 2px rgba(240,178,50,.55); }
+/* Every tile keeps one line for reactions, so cards with and without them have the same size. */
+.link-tile .message-body { height: 35px; flex: 0 0 35px; padding: 0 4px; }
+/* Compact enough for all six reactions on the narrowest desktop card; phones can swipe the line. */
+.link-tile .message-reactions { flex-wrap: nowrap; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.link-tile .message-reactions button { flex: 0 1 42px; min-width: 32px; justify-content: center; gap: 2px; padding: 3px 0; }
 .link-tile .message-actions { top: 8px; right: 8px; }
 .link-card { position: relative; display: flex; flex: 1; flex-direction: column; overflow: hidden; border: 1px solid #2c3a4f; border-radius: 14px; background: linear-gradient(180deg, #161d2b, #111725); color: #f2f3f5; text-decoration: none; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; }
 .link-card:hover, .link-card:focus-visible { outline: none; transform: translateY(-2px); border-color: #3c8ce7; box-shadow: 0 10px 26px rgba(0,0,0,.35); }
@@ -1874,6 +1877,9 @@ html { -webkit-text-size-adjust: 100%; }
 .link-card-fallback small { max-width: 90%; overflow: hidden; font-size: .78rem; text-overflow: ellipsis; white-space: nowrap; }
 .link-card-badge { position: absolute; top: 10px; left: 10px; max-width: calc(100% - 20px); overflow: hidden; padding: 4px 10px; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; background: rgba(13,95,90,.92); color: #f2f3f5; font-size: .7rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
 .link-card-body { display: flex; flex: 1; flex-direction: column; gap: 8px; padding: 14px 16px 16px; }
+/* Two lines for the title, or one for it and one for the note: the text never changes the card height. */
+.link-card-text { height: 2.75rem; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.link-card-text strong:not(:only-child), .link-card-text .link-card-note { -webkit-line-clamp: 1; }
 .link-card-body strong { display: -webkit-box; overflow: hidden; color: #f2f3f5; font-size: .98rem; font-weight: 700; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .link-card-note { display: -webkit-box; overflow: hidden; color: #b5bac1; font-size: .78rem; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .link-card-meta { display: flex; align-items: center; gap: 7px; margin-top: auto; color: #8fb6e8; font-size: .76rem; }
