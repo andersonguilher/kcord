@@ -1,30 +1,32 @@
+import { randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import express from "express";
+import multer from "multer";
 import type { Server, Socket } from "socket.io";
-import { parsePayload, soundboardImportSchema, soundboardPlaySchema, type ChatAck, type SoundboardSound } from "../shared/protocol.ts";
+import { parsePayload, soundboardImportSchema, soundboardPlaySchema, soundboardUploadSchema, type ChatAck, type SoundboardSound } from "../shared/protocol.ts";
+import { MAX_SOUND_BYTES } from "../shared/soundboard-limits.ts";
 import type { AppStateStore } from "./app-state.ts";
 import type { Member } from "./types.ts";
 
-/** Discord caps sounds at 512 KB; the margin is only for files at the edge of it. */
-export const MAX_SOUND_BYTES = 1024 * 1024;
 const MAX_SOUNDS = 250;
 const PLAY_COOLDOWN_MS = 1000;
 const PARALLEL_DOWNLOADS = 4;
 const STATE_KEY = "soundboard";
 const soundIdPattern = /^\d{1,20}$/;
 
-type SoundFormat = "mp3" | "ogg";
+type SoundFormat = "mp3" | "ogg" | "wav";
 type StoredSound = SoundboardSound & { format: SoundFormat };
 /** A sound as listed by Discord, already validated. */
 type SourceSound = SoundboardSound;
 
-const contentTypes: Record<SoundFormat, string> = { mp3: "audio/mpeg", ogg: "audio/ogg" };
+const contentTypes: Record<SoundFormat, string> = { mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav" };
 
 /** The audio format named by the file's first bytes; anything else is refused. */
 export function sniffSoundFormat(bytes: Uint8Array): SoundFormat | null {
-  const startsWith = (signature: string) => [...signature].every((character, index) => bytes[index] === character.charCodeAt(0));
+  const startsWith = (signature: string, offset = 0) => [...signature].every((character, index) => bytes[offset + index] === character.charCodeAt(0));
   if (startsWith("OggS")) return "ogg";
+  if (startsWith("RIFF") && startsWith("WAVE", 8)) return "wav";
   // MP3: an ID3 tag, or straight into an MPEG audio frame.
   if (startsWith("ID3") || (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0)) return "mp3";
   return null;
@@ -84,6 +86,28 @@ export function createSoundboardStore(state: AppStateStore, directory: string) {
 
   let sounds = load();
 
+  const byName = (left: StoredSound, right: StoredSound) => left.name.localeCompare(right.name, "pt-BR") || left.id.localeCompare(right.id);
+
+  function writeSound(sound: StoredSound, bytes: Uint8Array) {
+    mkdirSync(directory, { recursive: true });
+    const target = join(directory, fileName(sound));
+    writeFileSync(`${target}.tmp`, bytes);
+    renameSync(`${target}.tmp`, target);
+  }
+
+  function save(next: StoredSound[]) {
+    state.set(STATE_KEY, next);
+    sounds = next;
+  }
+
+  function deleteFile(entry: string) {
+    try {
+      unlinkSync(join(directory, entry));
+    } catch (error) {
+      console.warn(`Não foi possível remover o efeito sonoro antigo ${entry}.`, error);
+    }
+  }
+
   return {
     directory,
     list: (): SoundboardSound[] => sounds.map(({ format: _format, ...sound }) => sound),
@@ -92,9 +116,32 @@ export function createSoundboardStore(state: AppStateStore, directory: string) {
       const sound = sounds.find((candidate) => candidate.id === id);
       return sound ? { name: fileName(sound), contentType: contentTypes[sound.format] } : undefined;
     },
+    isFull: () => sounds.length >= MAX_SOUNDS,
+    /** Keeps an uploaded effect. Null when the content is not a supported audio file. */
+    add({ name, emoji, bytes }: { name: string; emoji: string | null; bytes: Uint8Array }): SoundboardSound | null {
+      const format = sniffSoundFormat(bytes);
+      if (!format) return null;
+      // Twelve digits: shorter than any Discord ID, so the two never collide.
+      let id = "";
+      do id = String(randomInt(100_000_000_000, 1_000_000_000_000));
+      while (sounds.some((sound) => sound.id === id));
+      const stored: StoredSound = { id, name, volume: 1, emoji, emojiUrl: null, custom: true, format };
+      writeSound(stored, bytes);
+      save([...sounds, stored].sort(byName));
+      const { format: _format, ...sound } = stored;
+      return sound;
+    },
+    /** Deletes an uploaded effect. Imported ones only leave through a new import. */
+    remove(id: string) {
+      const target = sounds.find((sound) => sound.id === id && sound.custom);
+      if (!target) return false;
+      save(sounds.filter((sound) => sound !== target));
+      deleteFile(fileName(target));
+      return true;
+    },
     /**
-     * Replaces the soundboard with Discord's current one. A sound that cannot be
-     * downloaded keeps the copy already stored, and nothing changes when none works.
+     * Replaces the effects imported from Discord with its current ones; uploaded
+     * effects stay. A sound that cannot be downloaded keeps the copy already stored, and nothing changes when none works.
      */
     async replace(source: SourceSound[], download: (soundId: string) => Promise<Uint8Array>) {
       mkdirSync(directory, { recursive: true });
@@ -107,9 +154,7 @@ export function createSoundboardStore(state: AppStateStore, directory: string) {
           const format = sniffSoundFormat(bytes);
           if (!format || bytes.byteLength > MAX_SOUND_BYTES) throw new Error("Arquivo de áudio não reconhecido.");
           const stored = { ...sound, format };
-          const target = join(directory, fileName(stored));
-          writeFileSync(`${target}.tmp`, bytes);
-          renameSync(`${target}.tmp`, target);
+          writeSound(stored, bytes);
           next.push(stored);
           downloaded += 1;
         } catch (error) {
@@ -123,17 +168,13 @@ export function createSoundboardStore(state: AppStateStore, directory: string) {
         await Promise.all(source.slice(index, index + PARALLEL_DOWNLOADS).map(importOne));
       }
       if (downloaded === 0) throw new Error("Nenhum efeito sonoro pôde ser baixado. Nada foi alterado.");
-      next.sort((left, right) => left.name.localeCompare(right.name, "pt-BR") || left.id.localeCompare(right.id));
-      state.set(STATE_KEY, next);
-      sounds = next;
+      // Read now, so an effect uploaded during the downloads is kept too.
+      next.push(...sounds.filter((sound) => sound.custom));
+      next.sort(byName);
+      save(next);
       const kept = new Set(next.map(fileName));
       for (const entry of readdirSync(directory)) {
-        if (kept.has(entry)) continue;
-        try {
-          unlinkSync(join(directory, entry));
-        } catch (error) {
-          console.warn(`Não foi possível remover o efeito sonoro antigo ${entry}.`, error);
-        }
+        if (!kept.has(entry)) deleteFile(entry);
       }
       return { imported: downloaded, total: next.length, failed };
     },
@@ -146,6 +187,8 @@ type SoundboardRouterOptions = {
   store: SoundboardStore;
   /** Whether the request comes from a signed-in Discord account. */
   isSignedIn: (request: express.Request) => boolean;
+  /** Allows the owner to upload and delete effects; otherwise answers the request itself. */
+  authorizeManage: (request: express.Request, response: express.Response) => boolean;
   /** Allows the owner to read that guild; otherwise answers the request itself. */
   authorizeImport: (request: express.Request, response: express.Response, guildId: string) => boolean;
   /** Discord's raw soundboard answer for a guild. */
@@ -155,10 +198,57 @@ type SoundboardRouterOptions = {
   onUpdate: (sounds: SoundboardSound[]) => void;
 };
 
-/** Serves the stored sounds to signed-in members and imports them for the owner. */
-export function createSoundboardRouter({ store, isSignedIn, authorizeImport, fetchGuildSounds, download = downloadDiscordSound, onUpdate }: SoundboardRouterOptions) {
+/** Serves the stored sounds to signed-in members; the owner imports, uploads and deletes them. */
+export function createSoundboardRouter({ store, isSignedIn, authorizeManage, authorizeImport, fetchGuildSounds, download = downloadDiscordSound, onUpdate }: SoundboardRouterOptions) {
   const router = express.Router();
   let importing = false;
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_SOUND_BYTES, files: 1, fields: 2, fieldSize: 256 },
+  }).single("file");
+
+  router.post("/api/soundboard/sounds", (request, response) => {
+    // Checked before reading the body, so nobody else can make the server buffer files.
+    if (!authorizeManage(request, response)) return;
+    upload(request, response, (uploadError) => {
+      if (uploadError) {
+        const tooBig = uploadError instanceof multer.MulterError && uploadError.code === "LIMIT_FILE_SIZE";
+        response.status(tooBig ? 413 : 400).json({ error: tooBig ? "O efeito excede o limite de 1 MB." : "Envio de efeito inválido." });
+        return;
+      }
+      const { name, emoji } = parsePayload(soundboardUploadSchema, request.body);
+      if (!request.file || !name) {
+        response.status(400).json({ error: "Escolha um arquivo e dê um nome ao efeito." });
+        return;
+      }
+      if (store.isFull()) {
+        response.status(409).json({ error: "O limite de efeitos foi atingido. Apague algum antes de enviar outro." });
+        return;
+      }
+      try {
+        const sound = store.add({ name, emoji: emoji || null, bytes: request.file.buffer });
+        if (!sound) {
+          response.status(415).json({ error: "Envie um arquivo MP3, OGG ou WAV." });
+          return;
+        }
+        onUpdate(store.list());
+        response.status(201).json({ sound });
+      } catch (error) {
+        console.error("Não foi possível salvar o efeito sonoro.", error);
+        response.status(500).json({ error: "Não foi possível salvar o efeito." });
+      }
+    });
+  });
+
+  router.delete("/api/soundboard/sounds/:soundId", (request, response) => {
+    if (!authorizeManage(request, response)) return;
+    if (!store.remove(String(request.params.soundId ?? ""))) {
+      response.status(404).json({ error: "Esse efeito não existe ou veio do Discord." });
+      return;
+    }
+    onUpdate(store.list());
+    response.status(204).end();
+  });
 
   router.get("/api/soundboard/sounds/:soundId/audio", (request, response) => {
     if (!isSignedIn(request)) {

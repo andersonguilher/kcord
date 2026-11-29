@@ -49,8 +49,8 @@ downloads each file from Discord's CDN into `data/soundboard/`.
 - Kept: sound ID, name, volume and emoji. A custom emoji is shown from Discord's CDN.
 - Ignored: who created each sound.
 - Only MP3 and Ogg content up to 1 MB is stored, checked by its first bytes.
-- A new import replaces the KCord soundboard. A sound that fails to download keeps
-  its previous copy; when none downloads, or the server has no sounds, nothing changes.
+- A new import replaces the effects imported before; effects the owner uploaded in
+  KCord stay. A sound that fails to download keeps its previous copy; when none downloads, or the server has no sounds, nothing changes.
 - Discord's built-in default sounds are not part of a server and are not imported.
 
 ## Members and login identity

@@ -232,6 +232,7 @@ app.use(createDownloadsRouter(downloadDirectory));
 app.use(createSoundboardRouter({
   store: soundboardStore,
   isSignedIn: (request) => Boolean(getDiscordSocketIdentity(request.headers.cookie)),
+  authorizeManage: (request, response) => requireCommunityOwner(request, response, "Somente o proprietário do KCord pode gerenciar efeitos sonoros."),
   authorizeImport: authorizeGuildImport,
   fetchGuildSounds: fetchGuildSoundboard,
   onUpdate: (sounds) => io.to(communityRoom).emit("soundboard:update", sounds),
@@ -321,14 +322,14 @@ app.post("/api/profile", (request, response, next) => {
   response.json(profile);
 });
 
-function requireCommunityOwner(request: express.Request, response: express.Response) {
+function requireCommunityOwner(request: express.Request, response: express.Response, refusal = "Somente o proprietário do KCord pode importar modelos.") {
   const identity = getDiscordSocketIdentity(request.headers.cookie);
   if (!identity) {
     response.status(401).json({ error: "Entre com sua conta Discord para continuar." });
     return false;
   }
   if (!isDiscordOwner(identity.discordUserId)) {
-    response.status(403).json({ error: "Somente o proprietário do KCord pode importar modelos." });
+    response.status(403).json({ error: refusal });
     return false;
   }
   return true;

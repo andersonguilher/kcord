@@ -68,12 +68,13 @@ service when NAT or firewall restrictions prevent a direct connection.
     messages stored before the rule, `node scripts/move-channel-messages.ts` lists
     misplaced links and images between those two channels, and `--apply` backs up
     the database and moves them. Other content stays where it is.
-11. Soundboard effects are imported from Discord by the owner and stored in
-    `data/soundboard/`. A member in a voice room sends `soundboard:play` with a
+11. Soundboard effects are imported from Discord or uploaded by the owner (MP3,
+    Ogg or WAV, up to 1 MB) and stored in `data/soundboard/`. A member in a voice room sends `soundboard:play` with a
     sound ID; the server applies Discord's rules (not muted or deafened, never in
     the AFK channel, at most one per second) and sends `soundboard:played` to the
     room. Each client plays the file itself, at its own output and effects volume,
     so effects never pass through the microphone and work with mesh and LiveKit.
+    Playing an effect again restarts it, and playback stops after about 10 seconds.
 
 ## Security boundary
 
@@ -175,8 +176,9 @@ then left in place (never read again) so a rollback still finds data. The SQLite
 is runtime data, intentionally ignored by Git; it must live in persistent/shared
 storage during release deployments and is the file to back up (use SQLite's
 backup API, because the write-ahead log holds recent changes). The imported
-soundboard audio sits beside it in `data/soundboard/`; it can be imported from
-Discord again if lost. PostgreSQL should replace it before running multiple app
+soundboard audio sits beside it in `data/soundboard/`; imported effects can be
+fetched from Discord again if lost, but uploaded ones exist only there, so back
+that folder up too. PostgreSQL should replace it before running multiple app
 server instances or supporting concurrent multi-community administration.
 
 Production runs the application as an unprivileged container behind the existing

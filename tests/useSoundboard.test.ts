@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SOUNDBOARD_VOLUME_KEY, useSoundboard } from "../src/hooks/useSoundboard.ts";
 
-type FakeAudio = { source: string; volume: number; sinkId?: string; played: boolean; paused: boolean; listeners: Map<string, () => void> };
+type FakeAudio = { source: string; currentTime: number; volume: number; sinkId?: string; played: boolean; paused: boolean; listeners: Map<string, () => void> };
 
 let instances: FakeAudio[];
 const sound = { id: "900000000000000001", name: "Buzina", volume: 0.5, emoji: "📣", emojiUrl: null };
@@ -16,6 +16,7 @@ beforeEach(() => {
     class {
       source: string;
       volume = 1;
+      currentTime = 0;
       sinkId?: string;
       played = false;
       paused = false;
@@ -58,8 +59,9 @@ const defaults = {
 
 function setup(options: Partial<typeof defaults> = {}) {
   const hook = renderHook((props) => useSoundboard(props), { initialProps: { ...defaults, ...options } });
-  act(() => hook.result.current.setSounds([sound]));
-  const receive = (peerId = "peer-1") => act(async () => hook.result.current.onSoundPlayed({ soundId: sound.id, peerId }));
+  const others = Array.from({ length: 7 }, (_, index) => ({ ...sound, id: `90000000000000001${index}` }));
+  act(() => hook.result.current.setSounds([sound, ...others]));
+  const receive = (peerId = "peer-1", soundId = sound.id) => act(async () => hook.result.current.onSoundPlayed({ soundId, peerId }));
   return { ...hook, receive };
 }
 
@@ -113,8 +115,41 @@ describe("useSoundboard", () => {
 
   it("limits how many sounds overlap", async () => {
     const { receive } = setup();
-    for (let index = 0; index < 7; index += 1) await receive(`peer-${index}`);
+    for (let index = 0; index < 7; index += 1) await receive(`peer-${index}`, `90000000000000001${index}`);
     expect(instances.filter((audio) => audio.paused)).toEqual([instances[0]]);
+  });
+
+  it("starts an effect over instead of stacking it, whoever plays it again", async () => {
+    const { result, receive } = setup();
+    await receive("peer-1");
+    await receive("peer-1");
+    expect(instances.map((audio) => audio.paused)).toEqual([true, false]);
+    await receive("peer-2");
+    expect(instances.map((audio) => audio.paused)).toEqual([true, true, false]);
+    expect(Object.keys(result.current.playingByPeer)).toEqual(["peer-2"]);
+  });
+
+  it("lets different effects play together, keeping the badge until the last one ends", async () => {
+    const { result, receive } = setup();
+    await receive("peer-1");
+    await receive("peer-1", "900000000000000010");
+    expect(instances.map((audio) => audio.paused)).toEqual([false, false]);
+    act(() => instances[0].listeners.get("ended")?.());
+    expect(result.current.playingByPeer["peer-1"]).toBeDefined();
+    act(() => instances[1].listeners.get("ended")?.());
+    expect(result.current.playingByPeer).toEqual({});
+  });
+
+  it("cuts an effect that runs past the length limit", async () => {
+    const { result, receive } = setup();
+    await receive();
+    instances[0].currentTime = 5;
+    act(() => instances[0].listeners.get("timeupdate")?.());
+    expect(instances[0].paused).toBe(false);
+    instances[0].currentTime = 10.6;
+    act(() => instances[0].listeners.get("timeupdate")?.());
+    expect(instances[0].paused).toBe(true);
+    expect(result.current.playingByPeer).toEqual({});
   });
 
   it("remembers the effects volume", () => {
