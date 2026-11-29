@@ -216,8 +216,35 @@ function cleanText(value: string | undefined, maxLength: number) {
   return text ? text.slice(0, maxLength) : null;
 }
 
-// Pulls title, site name and the page's own preview image from the HTML head.
-export function parsePreviewMetadata(html: string, pageUrl: string) {
+// An og:url naming the home page from another page of the same host means the
+// preview metadata describes the whole site, usually with its brand picture.
+function describesWholeSite(declaredUrl: string | undefined, pageUrl: string) {
+  if (!declaredUrl) return false;
+  try {
+    const declared = new URL(declaredUrl, pageUrl);
+    const page = new URL(pageUrl);
+    const host = (url: URL) => url.hostname.replace(/^www\./, "");
+    return host(declared) === host(page) && declared.pathname === "/" && !declared.search && page.pathname !== "/";
+  } catch {
+    return false;
+  }
+}
+
+function resolveImageUrl(value: string | undefined, pageUrl: string) {
+  if (!value) return null;
+  try {
+    return normalizePreviewUrl(new URL(value, pageUrl).toString());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pulls title, site name and preview image from the page. When the declared
+ * metadata is only the site's, the image the page preloads as its main one is
+ * preferred and the declared image becomes `fallbackImage`.
+ */
+export function parsePreviewMetadata(html: string, pageUrl: string): { title: string | null; siteName: string | null; image: string | null; fallbackImage?: string } {
   const head = html.slice(0, MAX_HTML_BYTES);
   const meta = new Map<string, string>();
   for (const match of head.matchAll(/<meta\b[^>]*>/gi)) {
@@ -227,24 +254,24 @@ export function parsePreviewMetadata(html: string, pageUrl: string) {
     if (key && content && !meta.has(key)) meta.set(key, content);
   }
   let imageSrcLink: string | undefined;
+  let preloadedImage: string | undefined;
   for (const match of head.matchAll(/<link\b[^>]*>/gi)) {
     const attributes = tagAttributes(match[0]);
-    if ((attributes.get("rel") ?? "").toLowerCase().split(/\s+/).includes("image_src")) {
-      imageSrcLink = attributes.get("href");
-      break;
+    const relations = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/);
+    const href = attributes.get("href");
+    if (relations.includes("image_src")) imageSrcLink ??= href;
+    // SVG is never used as a preview, and those are usually logos anyway.
+    if (relations.includes("preload") && attributes.get("as")?.toLowerCase() === "image" && href && !/\.svg(\?|$)/i.test(href)) {
+      preloadedImage ??= href;
     }
   }
   const titleTag = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1];
   const rawImage = meta.get("og:image:secure_url") ?? meta.get("og:image") ?? meta.get("og:image:url")
     ?? meta.get("twitter:image") ?? meta.get("twitter:image:src") ?? meta.get("image") ?? imageSrcLink;
-  let image: string | null = null;
-  if (rawImage) {
-    try {
-      image = normalizePreviewUrl(new URL(rawImage, pageUrl).toString());
-    } catch {
-      image = null;
-    }
-  }
+  const declaredImage = resolveImageUrl(rawImage, pageUrl);
+  const mainImage = describesWholeSite(meta.get("og:url"), pageUrl) ? resolveImageUrl(preloadedImage, pageUrl) : null;
+  const image = mainImage ?? declaredImage;
+  const fallbackImage = mainImage && declaredImage && declaredImage !== mainImage ? declaredImage : undefined;
   const siteName = cleanText(meta.get("og:site_name") ?? meta.get("application-name"), 80);
   let title = cleanText(meta.get("og:title") ?? meta.get("twitter:title") ?? (titleTag ? decodeEntities(titleTag) : undefined), 200);
   // "Addon | AeroHub" → "Addon": the card already shows the site name.
@@ -252,7 +279,7 @@ export function parsePreviewMetadata(html: string, pageUrl: string) {
     const suffix = new RegExp(`\\s*[|\\-–—·:]\\s*${siteName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
     title = title.replace(suffix, "").trim() || title;
   }
-  return { title, siteName, image };
+  return { title, siteName, image, ...(fallbackImage ? { fallbackImage } : {}) };
 }
 
 type CachedPreview = { preview: LinkPreview; imageUrl: string | null; expiresAt: number };
@@ -439,18 +466,23 @@ async function loadPreview(url: string): Promise<CachedPreview> {
       return { preview: { url, title: null, siteName: null, image: null }, imageUrl: null, expiresAt: Date.now() + PREVIEW_TTL_MS };
     }
     const metadata = parsePreviewMetadata(result.body.toString("utf8"), result.finalUrl);
-    let imageUrl = metadata.image;
+    // Without a captured image the card stays empty: it must not fetch from the source when opened.
+    let imageUrl: string | null = null;
     let expiresAt = Date.now() + PREVIEW_TTL_MS;
-    if (imageUrl) {
+    const candidates = [metadata.image, metadata.fallbackImage].filter((candidate): candidate is string => Boolean(candidate));
+    for (const candidate of candidates) {
       try {
-        await fetchAndRememberImage(imageUrl);
+        await fetchAndRememberImage(candidate);
+        imageUrl = candidate;
+        break;
       } catch {
-        // Do not leave a card that will fetch from the source when it is opened.
-        imageUrl = null;
-        // The page did advertise an image, so retry capture later instead of
-        // persisting a temporary image failure as the permanent card.
-        expiresAt = Date.now() + FAILED_PREVIEW_TTL_MS;
+        // Try the next one.
       }
+    }
+    if (candidates.length > 0 && !imageUrl) {
+      // The page did advertise an image, so retry capture later instead of
+      // persisting a temporary image failure as the permanent card.
+      expiresAt = Date.now() + FAILED_PREVIEW_TTL_MS;
     }
     return {
       preview: { url, title: metadata.title, siteName: metadata.siteName, image: imageUrl ? imageProxyPath(imageUrl) : null },
