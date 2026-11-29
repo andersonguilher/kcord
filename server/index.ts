@@ -23,8 +23,11 @@ import { createDownloadsRouter } from "./downloads.ts";
 import { appState, defaultDatabasePath } from "./app-state.ts";
 import { createProfileStore, type UserProfile } from "./profiles.ts";
 import { createVoiceEqStore, sanitizeVoiceEq } from "./voice-eq.ts";
+import { createSoundboardRouter, createSoundboardStore, registerSoundboardHandlers } from "./soundboard.ts";
 import {
+  authorizeGuildImport,
   createDiscordIntegrationRouter,
+  fetchGuildSoundboard,
   getDiscordSocketIdentity,
   isDiscordOwner,
   kafcordDiscordIdentityMappings,
@@ -99,6 +102,7 @@ for (const mapping of kafcordDiscordIdentityMappings()) {
 
 const profileStore = createProfileStore(state, dataDirectory);
 const voiceEqStore = createVoiceEqStore(state, dataDirectory);
+const soundboardStore = createSoundboardStore(state, join(dataDirectory, "soundboard"));
 const { trafficStats, recordTraffic, relayLastUpdatedAt } = createTrafficTracker(state, dataDirectory);
 
 const COMMUNITY_STATE_KEY = "community";
@@ -216,6 +220,13 @@ const { router: fileRouter, deleteStoredUpload } = createFileStorage({
 });
 app.use(fileRouter);
 app.use(createDownloadsRouter(downloadDirectory));
+app.use(createSoundboardRouter({
+  store: soundboardStore,
+  isSignedIn: (request) => Boolean(getDiscordSocketIdentity(request.headers.cookie)),
+  authorizeImport: authorizeGuildImport,
+  fetchGuildSounds: fetchGuildSoundboard,
+  onUpdate: (sounds) => io.to(communityRoom).emit("soundboard:update", sounds),
+}));
 
 app.get("/api/health", (_request, response) => {
   response.json({ ok: true, service: "kafcord-realtime", community: community.name });
@@ -716,6 +727,7 @@ io.on("connection", (socket) => {
       members: memberList(),
       community,
       voiceEq: voiceEqStore.get(),
+      soundboard: soundboardStore.list(),
       clientBuild,
     });
     recordTraffic({ sessions: 1 }, identity.kafcordUserId);
@@ -797,6 +809,8 @@ io.on("connection", (socket) => {
     recordTraffic,
     broadcastMembers,
   });
+
+  registerSoundboardHandlers(socket, { io, members, store: soundboardStore, isAfkChannel });
 
   socket.on("disconnect", () => {
     pendingVoiceRecovery.delete(socket.id);
