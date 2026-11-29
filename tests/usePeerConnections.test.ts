@@ -438,6 +438,16 @@ describe("signaling", () => {
     expect(media.tune).toHaveBeenCalledTimes(1);
   });
 
+  it("asks for a sharp start on the video of a member watching the screen", async () => {
+    refs.screenSendersRef.current.set("a", [{ startKbps: 2250 }] as never);
+    const video = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\n";
+    const { result } = renderHook(useHarness);
+    await act(async () => result.current.onRtcSignal({ from: "a", description: { type: "answer", sdp: video } }));
+    await act(async () => result.current.onRtcSignal({ from: "b", description: { type: "answer", sdp: video } }));
+    expect((peerOf("a").remoteDescription as { sdp: string }).sdp).toContain("a=fmtp:96 x-google-start-bitrate=2250");
+    expect((peerOf("b").remoteDescription as { sdp: string }).sdp).toBe(video);
+  });
+
   it("does not answer an answer", async () => {
     const { result } = renderHook(useHarness);
     await act(async () => result.current.onRtcSignal({ from: "a", description: { type: "answer", sdp: "x" } }));

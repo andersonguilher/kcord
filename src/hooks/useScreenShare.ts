@@ -5,7 +5,7 @@ import { startCompatibleScreenCapture } from "../compatibleScreenCapture";
 import { desktopSystemInfo, reportClientIssue } from "../lib/clientReports";
 import { screenCaptureSupported } from "../lib/device";
 import { SCREEN_THUMBNAIL_REFRESH_MS, formatShareDiagnosis } from "../lib/format";
-import { applyScreenEncoding, screenEncodingFor } from "../lib/media";
+import { applyScreenEncoding, screenEncodingFor, screenStartBitrateKbps } from "../lib/media";
 import { saveVoiceResume } from "../lib/session";
 import type { AudioPreferredDisplayOptions, BrowserCaptureControllerConstructor, ScreenEncoding, ScreenSenderBinding, ShareDefinition, ShareQuality } from "../types";
 
@@ -140,9 +140,10 @@ export function useScreenShare(options: ScreenShareOptions) {
     const stream = screenRef.current;
     if (!stream) return;
     const peer = createPeer(viewerId);
+    const startKbps = screenEncodingRef.current ? screenStartBitrateKbps(screenEncodingRef.current) : undefined;
     const bindings = stream.getTracks().map((track) => {
       socketRef.current?.emit("media:track-meta", { target: viewerId, trackId: track.id, kind: "screen" });
-      return { sender: peer.addTrack(track, stream) };
+      return { sender: peer.addTrack(track, stream), startKbps };
     });
     screenSendersRef.current?.set(viewerId, bindings);
     await makeOffer(viewerId);
