@@ -1092,6 +1092,9 @@ button { border-radius: 4px; }
 .stream-tile-actions button:hover { background: #404249; }
 .stream-tile-actions .call-icon { width: 16px; height: 16px; }
 .own-stream-tile { box-shadow: inset 0 0 0 2px rgba(35,165,89,.7); }
+/* An outline, because the video would cover an inset shadow. */
+.stream-tile.speaking { outline: 3px solid #23a559; outline-offset: -3px; }
+.stream-tile > footer em { color: #fa777c; font-size: .62rem; font-style: normal; }
 @media (max-width: 720px) {
   .stream-tile > footer span { display: none; }
 }
