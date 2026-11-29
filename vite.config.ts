@@ -1,8 +1,10 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { noiseSuppressionAudioWorkletVitePlugin } from "@workadventure/noise-suppression/vite";
 
 export default defineConfig({
-  plugins: [react()],
+  // The noise filter plugin serves its worklet and model as raw files in dev.
+  plugins: [react(), noiseSuppressionAudioWorkletVitePlugin()],
   server: {
     port: 5173,
     proxy: {

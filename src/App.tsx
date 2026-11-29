@@ -27,6 +27,7 @@ import { isAppleMobile, isStandaloneApp, } from "./lib/device";
 import { fileIsExpired, formatFileExpiry, formatSize, formatTime, formatTraffic, keyLabel, memberVolumeKey } from "./lib/format";
 import { IMAGE_ATTACHMENT_PATTERN, firstMessageUrl, isKeptAttachment, isLinksChannel, isScreenshotChannel } from "../shared/channel-rules";
 import { blockedAudioListeners, resumeBlockedRemoteAudio, resumePausedRemoteAudio } from "./lib/remoteAudio";
+import { voiceFilterDescription } from "./lib/voiceFilter";
 import { LOGIN_HANDOFF_KEY, defaultCommunity, discordLoginFailureMessages, forgetStoredLoginHandoff, installDesktopUpdate, loadedClientBuild, readStoredLoginHandoff, reloadForClientBuild, saveVoiceResume, storedLocalGuestProfile, updateVoiceResumeChannelId } from "./lib/session";
 import { useFittedTileWidth } from "./lib/tiles";
 import type { SoundboardPlayed, SoundboardSound } from "../shared/protocol";
@@ -129,6 +130,8 @@ export default function App() {
     setInputSensitivity,
     noiseSuppression,
     setNoiseSuppression,
+    voiceFilter,
+    setVoiceFilter,
     echoCancellation,
     setEchoCancellation,
     voiceLeveling,
@@ -140,25 +143,6 @@ export default function App() {
   const [desktopCaptureMode, setDesktopCaptureMode] = useState<"wgc" | "legacy" | null>(null);
   const [captureEnvironmentUpdated, setCaptureEnvironmentUpdated] = useState(false);
   const [audioSettingsError, setAudioSettingsError] = useState("");
-  const {
-    testingMicrophone,
-    microphoneTestStream,
-    testingOutput,
-    microphoneLevel,
-    toggleMicrophoneTest,
-    testOutput,
-    stopMicrophoneTest,
-    microphoneTestStreamRef
-  } = useAudioTests({
-    inputDeviceId,
-    outputDeviceId,
-    inputVolume,
-    outputVolume,
-    echoCancellation,
-    noiseSuppression,
-    refreshAudioDevices,
-    setAudioSettingsError,
-  });
   const [voiceEq, setVoiceEq] = useState<number[]>(FLAT_VOICE_EQ);
   const voiceEqSendTimerRef = useRef<number | undefined>(undefined);
   const [userContextMenu, setUserContextMenu] = useState<UserContextMenu | null>(null);
@@ -363,7 +347,31 @@ export default function App() {
     playInterfaceCue,
   });
   const {
+    testingMicrophone,
+    testFilterStatus,
+    microphoneTestStream,
+    testingOutput,
+    microphoneLevel,
+    toggleMicrophoneTest,
+    testOutput,
+    stopMicrophoneTest,
+    microphoneTestStreamRef
+  } = useAudioTests({
+    inputDeviceId,
+    outputDeviceId,
+    inputVolume,
+    inputSensitivity,
+    inputMode,
+    voiceFilter,
+    outputVolume,
+    echoCancellation,
+    noiseSuppression,
+    refreshAudioDevices,
+    setAudioSettingsError,
+  });
+  const {
     voiceDetected,
+    voiceFilterStatus,
     microphoneVersion,
     localAudioRef,
     rawAudioRef,
@@ -380,6 +388,7 @@ export default function App() {
     inputSensitivity,
     echoCancellation,
     noiseSuppression,
+    voiceFilter,
     micEnabled,
     inputMode,
     pttPressed,
@@ -2896,7 +2905,7 @@ export default function App() {
                     {Array.from({ length: 64 }, (_, index) => <i key={index} className={index < Math.round((microphoneLevel / 100) * 64) ? "active" : ""} />)}
                   </div>
                 </div>
-                <p className="discord-voice-help">No teste você se ouve com o equalizador e o nivelamento, como os outros te ouvem. Use fone para não dar microfonia.</p>
+                <p className="discord-voice-help">{inputMode === "voice" && !isAppleMobile() ? "No teste você se ouve com o filtro de voz, o corte por volume, o equalizador e o nivelamento, como os outros te ouvem." : "No teste você se ouve sem parar, como os outros te ouvem enquanto você transmite."} Use fone para não dar microfonia.</p>
                 <p className="discord-voice-help">Precisa de ajuda? Confira nosso <span>guia de solução de problemas.</span></p>
               </section>
 
@@ -2905,7 +2914,7 @@ export default function App() {
                 <div className="input-mode-options">
                   <label className={`mode-option ${inputMode === "voice" ? "selected" : ""}`}>
                     <input type="radio" name="input-mode" checked={inputMode === "voice"} onChange={() => setInputMode("voice")} />
-                    <i>◌</i><span><strong>Atividade de voz</strong><small>O KCord abre o microfone quando você fala.</small></span><b>Automático</b>
+                    <i>◌</i><span><strong>Atividade de voz</strong><small>{isAppleMobile() ? "No iPhone e no iPad o microfone fica sempre aberto neste modo." : "O KCord abre o microfone quando você fala."}</small></span><b>Automático</b>
                   </label>
                   <label className={`mode-option ${inputMode === "ptt" ? "selected" : ""}`}>
                     <input type="radio" name="input-mode" checked={inputMode === "ptt"} onChange={() => setInputMode("ptt")} />
@@ -2939,7 +2948,16 @@ export default function App() {
                     <input id="input-sensitivity" type="range" min="0" max="100" value={inputSensitivity} onChange={(event) => setInputSensitivity(Number(event.target.value))} />
                   </label>
                 )}
+                {inputMode === "voice" && !isAppleMobile() && (
+                  <p className="discord-voice-help">Sons mais baixos que o limite não são enviados. Se o teclado abrir o microfone, diminua a sensibilidade; se sua voz falhar, aumente.</p>
+                )}
                 <div className="processing-grid">
+                  {!isAppleMobile() && (
+                    <label>
+                      <span><strong>Filtro de voz</strong><small>{voiceFilterDescription(testingMicrophone ? testFilterStatus : voiceFilterStatus)}</small></span>
+                      <span className="settings-switch"><input type="checkbox" checked={voiceFilter} onChange={(event) => setVoiceFilter(event.target.checked)} /><i /></span>
+                    </label>
+                  )}
                   <label>
                     <span><strong>Supressão de ruído</strong><small>Reduz ruído contínuo capturado pelo navegador.</small></span>
                     <span className="settings-switch"><input type="checkbox" checked={noiseSuppression} onChange={(event) => {

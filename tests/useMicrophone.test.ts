@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMicrophone, type MicrophoneOptions } from "../src/hooks/useMicrophone.ts";
+import { voiceGateThreshold } from "../src/lib/voiceGate.ts";
 
 const appleMobile = vi.hoisted(() => ({ value: false }));
 vi.mock("../src/lib/device.ts", async (importOriginal) => ({
@@ -35,15 +36,14 @@ class FakeAudioContext {
   state = "running";
   closed = false;
   resumed = 0;
-  gain = { gain: { value: -1 } };
+  gain = { gain: { value: -1 }, connect: vi.fn() };
   analyser = { fftSize: 0, getByteTimeDomainData: (samples: Uint8Array) => samples.fill(waveform) };
   destinationStream = new FakeStream();
   constructor() {
     FakeAudioContext.instances.push(this);
   }
   createMediaStreamSource() {
-    const source = { connect: vi.fn(() => ({ connect: vi.fn() })) };
-    return source;
+    return { connect: vi.fn() };
   }
   createGain() {
     return this.gain;
@@ -82,6 +82,7 @@ function baseOptions(overrides: Partial<MicrophoneOptions> = {}): MicrophoneOpti
     inputSensitivity: 50,
     echoCancellation: false,
     noiseSuppression: true,
+    voiceFilter: false,
     micEnabled: true,
     inputMode: "voice",
     pttPressed: false,
@@ -297,6 +298,74 @@ describe("speech detection", () => {
     expect(result.current.voiceDetected).toBe(true);
     rerender(baseOptions({ voiceChannel: null }));
     expect(result.current.voiceDetected).toBe(false);
+  });
+});
+
+describe("voice activity gate", () => {
+  class FakeGateNode {
+    static instances: FakeGateNode[] = [];
+    port = { onmessage: null as ((event: { data: boolean }) => void) | null, postMessage: vi.fn() };
+    connect = vi.fn((target: unknown) => ({ connect: vi.fn(), target }));
+    disconnect = vi.fn();
+    constructor(_context: unknown, _name: string, readonly options: { processorOptions: { threshold: number; gating: boolean } }) {
+      FakeGateNode.instances.push(this);
+    }
+  }
+
+  beforeEach(() => {
+    FakeGateNode.instances = [];
+    vi.stubGlobal("AudioContext", class extends FakeAudioContext {
+      audioWorklet = { addModule: vi.fn(() => Promise.resolve()) };
+    });
+    vi.stubGlobal("AudioWorkletNode", FakeGateNode);
+  });
+
+  const gateNode = () => FakeGateNode.instances.at(-1) as FakeGateNode;
+
+  it("puts the microphone through a gate set from the sensitivity", async () => {
+    const { result } = mount({ inputSensitivity: 55 });
+    await act(async () => result.current.startMicrophone("mic-1", true));
+    expect(gateNode().options.processorOptions).toEqual({ threshold: voiceGateThreshold(55), gating: true });
+    expect(gateNode().connect).toHaveBeenCalledWith(lastContext().gain);
+  });
+
+  it("follows the sensitivity and lets everything through in push-to-talk", async () => {
+    const { result, rerender } = mount({ voiceChannel: "cafe" });
+    await act(async () => result.current.startMicrophone("mic-1", true));
+    rerender(baseOptions({ voiceChannel: "cafe", inputSensitivity: 20 }));
+    expect(gateNode().port.postMessage).toHaveBeenLastCalledWith({ threshold: voiceGateThreshold(20), gating: true });
+    rerender(baseOptions({ voiceChannel: "cafe", inputSensitivity: 20, inputMode: "ptt" }));
+    expect(gateNode().port.postMessage).toHaveBeenLastCalledWith({ threshold: voiceGateThreshold(20), gating: false });
+  });
+
+  it("reports speech exactly when the gate is open", async () => {
+    const { result, rerender } = mount({ voiceChannel: "cafe" });
+    await act(async () => result.current.startMicrophone("mic-1", true));
+    act(() => gateNode().port.onmessage?.({ data: true }));
+    expect(result.current.voiceDetected).toBe(true);
+    act(() => gateNode().port.onmessage?.({ data: false }));
+    expect(result.current.voiceDetected).toBe(false);
+    act(() => gateNode().port.onmessage?.({ data: true }));
+    rerender(baseOptions({ voiceChannel: null }));
+    expect(result.current.voiceDetected).toBe(false);
+  });
+
+  it("stops the old gate when the capture is replaced or released", async () => {
+    const { result } = mount({ voiceChannel: "cafe" });
+    await act(async () => result.current.startMicrophone("mic-1", true));
+    const first = gateNode();
+    await act(async () => result.current.startMicrophone("mic-1", true));
+    expect(first.disconnect).toHaveBeenCalled();
+    const second = gateNode();
+    act(() => result.current.releaseMicrophone());
+    expect(second.disconnect).toHaveBeenCalled();
+  });
+
+  it("is not used on iPhones, which send the microphone track directly", async () => {
+    appleMobile.value = true;
+    const { result } = mount();
+    await act(async () => result.current.startMicrophone("mic-1", true));
+    expect(FakeGateNode.instances).toHaveLength(0);
   });
 });
 
