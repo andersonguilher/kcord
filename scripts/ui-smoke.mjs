@@ -7,6 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } fro
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright-core";
 
 const repo = process.cwd();
@@ -41,6 +42,20 @@ writeFileSync(join(work, "data", "community.json"), JSON.stringify({
   ],
   voiceChannels: [{ id: "cafe", name: "Café aberto", categoryId: null, position: 0 }],
 }));
+
+// One soundboard effect, as an import from Discord would leave it: a short silent MP3.
+const effectId = "900000000000000001";
+const silentFrame = Buffer.alloc(417);
+silentFrame.set([0xff, 0xfb, 0x90, 0x64]);
+mkdirSync(join(work, "data", "soundboard"));
+writeFileSync(join(work, "data", "soundboard", `${effectId}.mp3`), Buffer.concat(Array(20).fill(silentFrame)));
+const database = new DatabaseSync(join(work, "data", "kafcord.sqlite"));
+database.exec("CREATE TABLE app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)");
+database.prepare("INSERT INTO app_state VALUES ('soundboard', ?, ?)").run(
+  JSON.stringify([{ id: effectId, name: "Buzina", volume: 1, emoji: "📣", emojiUrl: null, format: "mp3" }]),
+  new Date().toISOString(),
+);
+database.close();
 
 // With KCORD_UI_LIVEKIT=1 the voice room runs on LiveKit instead of the peer-to-peer mesh.
 // It expects a LiveKit server in dev mode already listening on 127.0.0.1:7880
@@ -262,6 +277,22 @@ try {
       const rtc = await (await fetch(`${url}/api/rtc-config`)).json();
       if (!JSON.stringify(rtc.livekitChannelIds ?? []).includes("cafe")) throw new Error("the server did not list the channel as LiveKit");
     }
+  });
+
+  await step("voice: a soundboard effect reaches the room, and a muted member cannot play one", async () => {
+    await ana.locator('.sidebar-media-actions button[title="Efeitos sonoros"]').click();
+    const panel = ana.locator(".soundboard-panel");
+    const effect = panel.getByRole("button", { name: "Buzina" });
+    const audioRequest = bia.waitForResponse((response) => response.url().endsWith(`/api/soundboard/sounds/${effectId}/audio`) && response.ok(), { timeout: 10_000 });
+    await effect.click();
+    await audioRequest;
+    await bia.locator(".voice-members .voice-member-sound").first().waitFor({ timeout: 10_000 });
+    await ana.locator('button.profile-audio-control[title="Desligar microfone"]').click();
+    await panel.getByText("Ligue o microfone para usar os efeitos.").waitFor();
+    if (await effect.isEnabled()) throw new Error("a muted member can still play effects");
+    await ana.locator('button.profile-audio-control[title="Ligar microfone"]').click();
+    await panel.getByRole("button", { name: "Fechar efeitos sonoros" }).click();
+    await panel.waitFor({ state: "detached" });
   });
 
   // A video element with real dimensions means frames actually arrived over WebRTC.
