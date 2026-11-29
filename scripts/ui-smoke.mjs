@@ -39,6 +39,7 @@ writeFileSync(join(work, "data", "community.json"), JSON.stringify({
   textChannels: [
     { id: "geral", name: "geral", description: "x", categoryId: null, position: 0 },
     { id: "outro", name: "outro", description: "x", categoryId: null, position: 1 },
+    { id: "links", name: "links", description: "x", categoryId: null, position: 2 },
   ],
   voiceChannels: [{ id: "cafe", name: "Café aberto", categoryId: null, position: 0 }],
 }));
@@ -263,6 +264,30 @@ try {
     await message(ana, "segunda mensagem").getByRole("button", { name: "Excluir mensagem" }).click();
     await message(ana, "segunda mensagem").waitFor({ state: "detached" });
     await message(bia, "segunda mensagem").waitFor({ state: "detached", timeout: 10_000 });
+  });
+
+  await step("links: cards keep the same size with or without reactions, notes and long titles", async () => {
+    await ana.route("**/api/link-preview?**", (route) => {
+      const url = new URL(route.request().url()).searchParams.get("url");
+      const title = url.endsWith("/longo") ? "Um título comprido o bastante para ocupar as duas linhas do card" : "Curto";
+      return route.fulfill({ json: { url, title, siteName: "Teste", image: null } });
+    });
+    await channelButton(ana, "links").click();
+    for (const text of ["https://kcord.invalid/curto", "https://kcord.invalid/longo", "com um recado https://kcord.invalid/recado"]) {
+      await ana.getByPlaceholder("Cole um link em #links").fill(text);
+      await ana.getByPlaceholder("Cole um link em #links").press("Enter");
+    }
+    await ana.locator(".link-card").nth(2).waitFor({ timeout: 10_000 });
+    const first = ana.locator(".link-tile").first();
+    await first.hover();
+    await first.getByTitle("Reagir com 👍").click();
+    await first.locator(".message-reactions").waitFor({ timeout: 10_000 });
+    await ana.getByText("com um recado").waitFor();
+    await ana.mouse.move(0, 0);
+    await ana.waitForTimeout(300);
+    const heights = await ana.locator(".link-card").evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().height)));
+    if (new Set(heights).size !== 1) throw new Error(`card heights differ: ${heights.join(", ")}`);
+    await channelButton(ana, "geral").click();
   });
 
   await step("private messages: delivery, unread badge, reply and deletion", async () => {

@@ -42,8 +42,10 @@ export function LinkCard({ url, text, author, authorAvatarUrl, sentAt }: {
         <span className="link-card-badge">{site}</span>
       </span>
       <span className="link-card-body">
-        <strong>{title}</strong>
-        {note && note !== title ? <span className="link-card-note">{note}</span> : null}
+        <span className="link-card-text">
+          <strong>{title}</strong>
+          {note && note !== title ? <span className="link-card-note">{note}</span> : null}
+        </span>
         <span className="link-card-meta">
           <UserAvatar name={author} url={authorAvatarUrl} className="avatar link-card-avatar" />
           <span>{author}</span>
