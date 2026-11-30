@@ -441,10 +441,28 @@ try {
       await watchedVideo.waitFor({ timeout: 20_000 });
       await framesArrive(watchedVideo, { what: "screen share" });
       await ana.getByText(/assistindo/).first().waitFor({ timeout: 15_000 });
+
+      const viewer = bia.getByRole("dialog", { name: "Tela de Ana em tela cheia" });
+      const openViewer = async () => {
+        await bia.getByRole("button", { name: "Tela cheia: transmissão de Ana" }).click();
+        await bia.waitForFunction(() => document.fullscreenElement?.classList.contains("screen-viewer"), null, { timeout: 5_000 });
+        await framesArrive(viewer.locator("video"), { what: "screen share in full screen" });
+      };
+      await openViewer();
+      await viewer.getByRole("button", { name: "Sair da tela cheia" }).click();
+      await viewer.waitFor({ state: "detached" });
+      await bia.waitForFunction(() => !document.fullscreenElement);
+      // The grid tile keeps playing, and the viewer opens again.
+      await framesArrive(watchedVideo, { what: "screen share after leaving full screen" });
+      await openViewer();
+
       await ana.locator('button[title="Parar compartilhamento"]').first().click();
       await ana.locator('button[title="Compartilhar tela"]').first().waitFor();
       await watchButton.waitFor({ state: "detached", timeout: 15_000 });
       await watchedVideo.waitFor({ state: "detached", timeout: 15_000 });
+      // A live that ends takes its full screen view with it.
+      await viewer.waitFor({ state: "detached", timeout: 15_000 });
+      await bia.waitForFunction(() => !document.fullscreenElement);
       for (const page of [ana, bia]) await page.locator(".call-grid .participant-tile", { hasText: "Ana" }).waitFor();
     }
   });

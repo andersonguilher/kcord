@@ -5,6 +5,7 @@ import disconnectFromChannelSound from "./assets/sounds/disconnect_from_channel.
 import { AttachmentImagePreview } from "./components/attachments";
 import { LinkCard, MessageText, ScreenshotCard } from "./components/cards";
 import { CallIcon, NoticeToast, ParticipantTile, StreamVideo, UserAvatar } from "./components/common";
+import { ScreenFullscreen } from "./components/ScreenFullscreen";
 import { SoundEmoji, SoundboardImport, SoundboardPanel } from "./components/soundboard";
 import { FLAT_VOICE_EQ, RemoteAudio, VOICE_EQ_BANDS, VOICE_EQ_PRESETS } from "./components/voiceAudio";
 import { useAdminPanel } from "./hooks/useAdminPanel";
@@ -412,6 +413,9 @@ export default function App() {
     watchScreen,
     toggleExpandedScreen,
     closeWatchedScreen,
+    fullscreenScreenPeerId,
+    openScreenFullscreen,
+    closeScreenFullscreen,
     onScreenList,
     onScreenAvailable,
     onScreenThumbnail,
@@ -619,6 +623,8 @@ export default function App() {
   const communityDisplayName = community.importedFrom?.sourceName || community.name;
   const viewingVoice = Boolean(voiceChannel && mainView === "voice");
   const viewingDirect = mainView === "direct" && Boolean(activeDirectContact);
+  const fullscreenPreview = viewingVoice && fullscreenScreenPeerId ? screenPreviews[fullscreenScreenPeerId] : undefined;
+  const fullscreenStream = fullscreenPreview?.live && fullscreenScreenPeerId ? remoteScreenStreams[fullscreenScreenPeerId] : undefined;
   // Someone sharing a screen without a camera is shown by the screen alone; the
   // screen tile then carries their speaking, muted and context menu states.
   const participantsWithTile = voiceParticipants.filter((member) => {
@@ -653,6 +659,9 @@ export default function App() {
     reloadForClientBuild(build);
   }, [screenStream, cameraStream]);
   useEffect(() => { activeDirectUserIdRef.current = activeDirectUserId; }, [activeDirectUserId]);
+  useEffect(() => {
+    if (!viewingVoice) closeScreenFullscreen();
+  }, [viewingVoice, closeScreenFullscreen]);
   useEffect(() => { currentUserIdRef.current = currentUserId; }, [currentUserId]);
   useEffect(() => { localStorage.setItem("kafcord:user-volumes", JSON.stringify(userVolumes)); }, [userVolumes]);
 
@@ -2105,7 +2114,7 @@ export default function App() {
                 return (
                   <article key={peerId} className={`call-tile stream-tile ${watching ? "watching" : ""} ${expandedScreenPeerId === peerId ? "expanded-stream" : ""} ${onlyTile && participant?.voiceDetected ? "speaking" : ""}`} onContextMenu={participant ? (event) => openUserContextMenu(event, participant) : undefined}>
                     {isLive ? (
-                      <StreamVideo stream={liveStream} label={`Tela de ${participantName}`} muted />
+                      <StreamVideo stream={liveStream} label={`Tela de ${participantName}`} muted onDoubleClick={() => openScreenFullscreen(peerId)} />
                     ) : (
                       <button type="button" className="stream-poster" onClick={() => watchScreen(peerId)} aria-label={`Assistir tela de ${participantName}`}>
                         <img src={preview.thumbnail} alt={`Prévia da tela de ${participantName}`} />
@@ -2117,12 +2126,11 @@ export default function App() {
                     {isLive && liveStream.getAudioTracks().length === 0 && (
                       <span className="stream-no-audio" title={`${participantName} está transmitindo sem o som do computador.`}>SEM ÁUDIO</span>
                     )}
-                    {watching && (
-                      <div className="stream-tile-actions">
-                        <button type="button" onClick={() => toggleExpandedScreen(peerId)} title={expandedScreenPeerId === peerId ? "Retornar à grade" : "Expandir transmissão na grade"} aria-label={expandedScreenPeerId === peerId ? "Retornar à grade" : "Expandir transmissão na grade"}><CallIcon kind="expand" /></button>
-                        <button type="button" onClick={closeWatchedScreen} title="Parar de assistir" aria-label="Parar de assistir">×</button>
-                      </div>
-                    )}
+                    <div className="stream-tile-actions">
+                      {watching && <button type="button" onClick={() => toggleExpandedScreen(peerId)} title={expandedScreenPeerId === peerId ? "Retornar à grade" : "Expandir transmissão na grade"} aria-label={expandedScreenPeerId === peerId ? "Retornar à grade" : "Expandir transmissão na grade"}><CallIcon kind="focus" /></button>}
+                      <button type="button" onClick={() => openScreenFullscreen(peerId)} title="Assistir em tela cheia" aria-label={`Tela cheia: transmissão de ${participantName}`}><CallIcon kind="expand" /></button>
+                      {watching && <button type="button" onClick={closeWatchedScreen} title="Parar de assistir" aria-label="Parar de assistir">×</button>}
+                    </div>
                     <footer><strong>{participantName}</strong><span>Compartilhando a tela</span>{onlyTile && participant?.micEnabled === false && <em>microfone desligado</em>}</footer>
                   </article>
                 );
@@ -2372,6 +2380,20 @@ export default function App() {
           <button title="Desligar" aria-label="Desligar" className="hangup hangup-action" onClick={leaveVoice}><CallIcon kind="hangup" /><small>Sair</small></button>
         </div>
       </footer>}
+
+      {fullscreenPreview && (
+        <ScreenFullscreen
+          name={members.find((member) => member.socketId === fullscreenScreenPeerId)?.name ?? "Participante"}
+          stream={fullscreenStream?.getVideoTracks().length ? fullscreenStream : null}
+          thumbnail={fullscreenPreview.thumbnail}
+          resolutionHeight={fullscreenPreview.resolutionHeight}
+          onClose={closeScreenFullscreen}
+          onStopWatching={closeWatchedScreen}
+        >
+          <button type="button" disabled={microphoneLockedByServer} title={microphoneLockedByServer ? "Microfone desativado pelo servidor" : micEnabled ? "Desligar microfone" : "Ligar microfone"} aria-label={microphoneLockedByServer ? "Microfone desativado pelo servidor" : micEnabled ? "Desligar microfone" : "Ligar microfone"} onClick={toggleMicrophone} className={!micEnabled || microphoneLockedByServer ? "danger" : transmitting ? "active" : ""}><CallIcon kind={!micEnabled || microphoneLockedByServer ? "mic-off" : "mic"} /></button>
+          <button type="button" disabled={serverDeafened} title={serverDeafened ? "Áudio desativado pelo servidor" : deafened ? "Reativar áudio" : "Desativar áudio"} aria-label={serverDeafened ? "Áudio desativado pelo servidor" : deafened ? "Reativar áudio" : "Desativar áudio"} onClick={toggleDeafen} className={deafened || serverDeafened ? "danger" : ""}><CallIcon kind={deafened || serverDeafened ? "headphones-off" : "headphones"} /></button>
+        </ScreenFullscreen>
+      )}
 
       {voiceChannel && showSoundboard && (
         <SoundboardPanel

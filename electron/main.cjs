@@ -376,13 +376,16 @@ async function listSources(type) {
   return listed;
 }
 
+// Everything else is refused. Without "fullscreen", requestFullscreen() never settles.
+const APP_PERMISSIONS = new Set(["media", "display-capture", "fullscreen"]);
+
 function configureCapture() {
   session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => (
-    isTrustedUrl(requestingOrigin) && (permission === "media" || permission === "display-capture")
+    isTrustedUrl(requestingOrigin) && APP_PERMISSIONS.has(permission)
   ));
 
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    callback(isTrustedUrl(webContents.getURL()) && (permission === "media" || permission === "display-capture"));
+    callback(isTrustedUrl(webContents.getURL()) && APP_PERMISSIONS.has(permission));
   });
 
   session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => {
