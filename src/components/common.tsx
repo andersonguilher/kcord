@@ -11,6 +11,8 @@ export function CallIcon({ kind }: { kind: CallIconKind }) {
     camera: <><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3z" /></>,
     screen: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4M8 11l4-4 4 4M12 7v7" /></>,
     expand: <><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" /><path d="m3 8 5-5M21 8l-5-5M3 16l5 5M21 16l-5 5" /></>,
+    focus: <><rect x="3" y="4" width="18" height="10" rx="2" /><path d="M4 19h4M10 19h4M16 19h4" /></>,
+    shrink: <path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5" />,
     hangup: <path d="M4.4 15.6c4.7-4.7 10.5-4.7 15.2 0l-2.8 2.8-3-2v-2.1a10 10 0 0 0-3.6 0v2.1l-3 2z" />,
     settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z" /></>,
     sound: <><path d="M12 4v16M8.5 7.5 12 4l3.5 3.5M8.5 16.5 12 20l3.5-3.5M4 9v6M20 9v6" /></>,
@@ -41,14 +43,14 @@ export function UserAvatar({ name, url, className = "avatar" }: { name: string; 
   );
 }
 
-export function StreamVideo({ stream, label, muted = false }: { stream: MediaStream; label: string; muted?: boolean }) {
+export function StreamVideo({ stream, label, muted = false, onDoubleClick }: { stream: MediaStream; label: string; muted?: boolean; onDoubleClick?: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = stream;
   }, [stream]);
 
-  return <video ref={videoRef} autoPlay playsInline muted={muted} aria-label={label} />;
+  return <video ref={videoRef} autoPlay playsInline muted={muted} aria-label={label} onDoubleClick={onDoubleClick} />;
 }
 
 // Longer messages stay a little longer; hovering keeps the toast open.

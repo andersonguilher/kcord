@@ -7,6 +7,13 @@ Treat code, manifests, configuration, and CI as the source of truth once present
 
 - `npm install`: install locked dependencies.
 - `npm run dev`: run Vite on port 5173 and the real-time server on port 3001.
+- `npm run desktop:remote`: run the local client in Electron against the production
+  server, with no local server. `npm run dev:remote` serves the same client for a
+  browser at `http://localhost:5173`. `KCORD_REMOTE_SERVER` points either at another
+  server. Accounts, messages, and files are the real ones. Sign in through the
+  "KCord local" page: it opens Discord in a second window (QR code or password), you
+  confirm the matching code, then close that window. The desktop profile is separate
+  from the installed app (`%APPDATA%/KCord-dev-remote`). Port 5173 must be free.
 - `npm run typecheck`: check client and server TypeScript.
 - `npm run lint`: Biome lint (errors fail; existing a11y/hook warnings are a ratchet to fix over time).
 - `npm test`: Vitest unit tests (`tests/`), including the shared chat protocol schemas.

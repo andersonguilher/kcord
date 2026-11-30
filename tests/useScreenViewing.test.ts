@@ -308,3 +308,48 @@ describe("keeping previews in sync with the room", () => {
     expect(result.current.screenPreviews).toBe(before);
   });
 });
+
+describe("full screen", () => {
+  const sharing = () => [member("a", { screenSharing: true }), member("b", { screenSharing: true })];
+  const watching = () => {
+    const view = mount({ members: sharing() });
+    act(() => view.result.current.onScreenList([announcement("a"), announcement("b")]));
+    return view;
+  };
+
+  it("starts watching the screen it opens, subscribing only once", () => {
+    const { result } = watching();
+    act(() => result.current.openScreenFullscreen("a"));
+    expect(result.current.activeScreenPeerId).toBe("a");
+    expect(result.current.fullscreenScreenPeerId).toBe("a");
+
+    act(() => result.current.closeScreenFullscreen());
+    expect(result.current.fullscreenScreenPeerId).toBeNull();
+    expect(result.current.activeScreenPeerId).toBe("a");
+
+    act(() => result.current.openScreenFullscreen("a"));
+    expect(emit.mock.calls.filter(([event]) => event === "screen:subscribe")).toHaveLength(1);
+  });
+
+  it("closes when the live ends and stays closed if the same screen is watched again", () => {
+    const { result } = watching();
+    act(() => result.current.openScreenFullscreen("a"));
+    act(() => result.current.onScreenStop({ peerId: "a" }));
+    expect(result.current.fullscreenScreenPeerId).toBeNull();
+
+    act(() => result.current.onScreenAvailable(announcement("a")));
+    act(() => result.current.watchScreen("a"));
+    expect(result.current.fullscreenScreenPeerId).toBeNull();
+  });
+
+  it("closes when I stop watching or switch to another screen", () => {
+    const { result } = watching();
+    act(() => result.current.openScreenFullscreen("a"));
+    act(() => result.current.closeWatchedScreen());
+    expect(result.current.fullscreenScreenPeerId).toBeNull();
+
+    act(() => result.current.openScreenFullscreen("a"));
+    act(() => result.current.watchScreen("b"));
+    expect(result.current.fullscreenScreenPeerId).toBeNull();
+  });
+});

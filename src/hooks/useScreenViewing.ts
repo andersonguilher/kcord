@@ -18,7 +18,8 @@ export type ScreenViewingOptions = {
 /**
  * Watching other members' shared screens: the previews announced by the server,
  * choosing which one to watch (and keeping watching the same person across a
- * reconnect), and the expanded view. Sending your own screen is separate.
+ * reconnect), and the expanded and full screen views. Sending your own screen is
+ * separate.
  */
 export function useScreenViewing(options: ScreenViewingOptions) {
   const optionsRef = useRef(options);
@@ -28,6 +29,7 @@ export function useScreenViewing(options: ScreenViewingOptions) {
   const [screenPreviews, setScreenPreviews] = useState<Record<string, ScreenPreview>>({});
   const [activeScreenPeerId, setActiveScreenPeerId] = useState<string | null>(null);
   const [expandedScreenPeerId, setExpandedScreenPeerId] = useState<string | null>(null);
+  const [fullscreenScreenPeerId, setFullscreenScreenPeerId] = useState<string | null>(null);
   const [preferExpandedLive, setPreferExpandedLive] = useState(() => {
     try {
       return localStorage.getItem(LIVE_EXPANDED_KEY) === "1";
@@ -120,6 +122,19 @@ export function useScreenViewing(options: ScreenViewingOptions) {
     setExpandedScreenPeerId(null);
   };
 
+  /** Full screen only ever shows the watched screen, so opening it also starts watching. */
+  const openScreenFullscreen = (peerId: string) => {
+    watchScreen(peerId);
+    setFullscreenScreenPeerId(peerId);
+  };
+
+  const closeScreenFullscreen = useCallback(() => setFullscreenScreenPeerId(null), []);
+
+  // The live ended, another one was chosen or the call was left: do not reopen it later.
+  useEffect(() => {
+    setFullscreenScreenPeerId((current) => current === activeScreenPeerId ? current : null);
+  }, [activeScreenPeerId]);
+
   // ---- socket events (stable identities: safe to register once) ----
 
   /** After a reconnect the same person has a new socket id: watch them again. */
@@ -192,6 +207,9 @@ export function useScreenViewing(options: ScreenViewingOptions) {
     watchScreen,
     toggleExpandedScreen,
     closeWatchedScreen,
+    fullscreenScreenPeerId: fullscreenScreenPeerId === activeScreenPeerId ? fullscreenScreenPeerId : null,
+    openScreenFullscreen,
+    closeScreenFullscreen,
     onScreenList,
     onScreenAvailable,
     onScreenThumbnail,

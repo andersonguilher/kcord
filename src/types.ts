@@ -219,7 +219,7 @@ export type AudioPreferredDisplayOptions = DisplayMediaStreamOptions & {
   windowAudio?: "exclude" | "window" | "system";
 };
 
-export type CallIconKind = "mic" | "mic-off" | "headphones" | "headphones-off" | "camera" | "screen" | "expand" | "hangup" | "settings" | "sound" | "chat" | "connection" | "activities" | "effects" | "chevron-left" | "chevron-down" | "users" | "pin" | "attach" | "send" | "speaker";
+export type CallIconKind = "mic" | "mic-off" | "headphones" | "headphones-off" | "camera" | "screen" | "expand" | "shrink" | "focus" | "hangup" | "settings" | "sound" | "chat" | "connection" | "activities" | "effects" | "chevron-left" | "chevron-down" | "users" | "pin" | "attach" | "send" | "speaker";
 
 export type LoginHandoff = { id: string; code: string; expiresAt: number };
 
