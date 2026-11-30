@@ -37,10 +37,6 @@
     "desktop:dist": "npm run desktop:deps && npm run desktop:native && electron-builder --win nsis",
     "desktop:web-dist": "npm run desktop:deps && npm run desktop:native && electron-builder --win nsis-web --config.directories.output=desktop-web-dist",
     "test:desktop-web-package": "node scripts/desktop-web-package-smoke.cjs",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
-    "test:tauri-package": "node scripts/tauri-package-smoke.cjs",
     "lint": "biome lint .",
     "test": "vitest run",
     "test:ui": "node scripts/ui-smoke.mjs"
@@ -57,7 +53,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.7",
-    "@tauri-apps/cli": "^2.9.4",
     "@testing-library/react": "^16.3.3",
     "@types/express": "^5.0.6",
     "@types/multer": "^2.3.0",

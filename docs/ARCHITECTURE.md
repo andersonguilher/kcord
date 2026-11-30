@@ -138,7 +138,7 @@ The browser build is an installable webapp (`public/manifest.webmanifest` and
 `public/sw.js`). The service worker only caches the app shell (`/`, hashed
 `/assets/`, icons). `/api`, `/socket.io`, `/files`, `/auth`, `/avatars`, and
 downloads always go to the network and are never stored. It registers only over
-HTTPS and never inside the Electron or Tauri clients. Bump `CACHE` in `sw.js`
+HTTPS and never inside the desktop client. Bump `CACHE` in `sw.js`
 when the caching rules change.
 
 ## Production direction
