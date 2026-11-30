@@ -1,6 +1,6 @@
 services:
   kafcord:
-    image: kafcord:0.1.20-20261129.73
+    image: kafcord:0.1.21-20261130.74
     build:
       context: ..
       dockerfile: Dockerfile
