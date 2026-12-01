@@ -290,6 +290,53 @@ try {
     await channelButton(ana, "geral").click();
   });
 
+  await step("commands: / suggests /metar, and only the person who asked sees the weather", async () => {
+    // The weather service is outside this test: the browser answers for the server.
+    const report = { icao: "SBGR", name: "Guarulhos", raw: "METAR SBGR 010200Z 09007KT 9999 OVC009 20/19 Q1021", observedAt: "2026-12-01T02:00:00.000Z", temperatureC: 20, dewPointC: 19, windDirection: 90, windSpeedKt: 7, windGustKt: null, visibilityMiles: "6+", pressureHpa: 1021, clouds: [{ cover: "OVC", baseFt: 900 }], flightCategory: "IFR" };
+    await ana.route("**/api/metar/SBGR", (route) => route.fulfill({ json: report }));
+    const palette = ana.getByRole("dialog", { name: "Comandos" });
+    const command = palette.getByRole("textbox", { name: "Comando" });
+    const composer = ana.getByPlaceholder("Mensagem em #geral");
+    const sent = await bia.locator(".message-list .message").count();
+    const answered = async () => {
+      const card = palette.getByRole("region", { name: "METAR de SBGR" });
+      await card.getByText("Encoberto a 900 ft").waitFor({ timeout: 10_000 });
+      await card.getByText("090° 7 kt").waitFor();
+      await palette.getByRole("button", { name: "Fechar comandos" }).click();
+      await palette.waitFor({ state: "detached" });
+    };
+
+    // Typed in the empty message box.
+    await composer.click();
+    await ana.keyboard.type("/");
+    await palette.getByRole("button", { name: /\/metar ICAO/ }).waitFor();
+    await ana.keyboard.press("Enter");
+    await ana.keyboard.type("sbgr");
+    await ana.keyboard.press("Enter");
+    await answered();
+    if (await composer.inputValue()) throw new Error("the command stayed in the message box");
+
+    // Typed anywhere else in the app.
+    await composer.blur();
+    await ana.keyboard.press("/");
+    await command.waitFor();
+    await ana.keyboard.type("metar SBGR");
+    await ana.keyboard.press("Enter");
+    await answered();
+
+    // Pasted whole in the message box: run, not sent.
+    await composer.fill("/metar SBGR");
+    await composer.press("Enter");
+    await answered();
+
+    await ana.keyboard.press("/");
+    await command.waitFor();
+    await ana.keyboard.press("Escape");
+    await palette.waitFor({ state: "detached" });
+    await ana.waitForTimeout(300);
+    if (await bia.locator(".message-list .message").count() !== sent) throw new Error("a command reached the chat");
+  });
+
   await step("private messages: delivery, unread badge, reply and deletion", async () => {
     await ana.locator(".member-row", { hasText: "Bia" }).click({ button: "right" });
     await ana.locator(".user-context-menu").getByRole("menuitem", { name: "Mensagem" }).click();
@@ -335,7 +382,7 @@ try {
   await step("voice: a soundboard effect reaches the room, and a muted member cannot play one", async () => {
     await ana.locator('.sidebar-media-actions button[title="Efeitos sonoros"]').click();
     const panel = ana.locator(".soundboard-panel");
-    const effect = panel.getByRole("button", { name: "Buzina" });
+    const effect = panel.getByRole("button", { name: "Buzina", exact: true });
     const audioRequest = bia.waitForResponse((response) => response.url().endsWith(`/api/soundboard/sounds/${effectId}/audio`) && response.ok(), { timeout: 10_000 });
     await effect.click();
     await audioRequest;
@@ -377,13 +424,17 @@ try {
     await ana.getByLabel("Arquivo de áudio").setInputFiles({ name: "Decolagem.wav", mimeType: "audio/wav", buffer: wav });
     await ana.getByRole("button", { name: "Enviar efeito" }).click();
     const heard = bia.waitForResponse((response) => /\/api\/soundboard\/sounds\/\d{12}\/audio$/.test(response.url()) && response.ok(), { timeout: 10_000 });
-    await bia.locator(".soundboard-grid").getByRole("button", { name: "Decolagem" }).waitFor({ timeout: 10_000 });
+    await bia.locator(".soundboard-grid").getByRole("button", { name: "Decolagem", exact: true }).waitFor({ timeout: 10_000 });
     // The server allows one effect per second.
     await ana.waitForTimeout(1100);
-    await ana.locator(".soundboard-grid").getByRole("button", { name: "Decolagem", exact: false }).first().click();
+    // A starred effect moves to the top of the list.
+    const firstEffect = ana.locator(".soundboard-grid .sound-item > button:first-child").first();
+    await ana.getByRole("button", { name: "Favorito: Decolagem" }).click();
+    if (await firstEffect.getAttribute("title") !== "Decolagem") throw new Error("the starred effect is not first");
+    await firstEffect.click();
     await heard;
     await ana.getByRole("button", { name: "Apagar o efeito Decolagem" }).click();
-    await bia.locator(".soundboard-grid").getByRole("button", { name: "Decolagem" }).waitFor({ state: "detached", timeout: 10_000 });
+    await bia.locator(".soundboard-grid").getByRole("button", { name: "Decolagem", exact: true }).waitFor({ state: "detached", timeout: 10_000 });
     await ana.locator(".soundboard-panel").getByRole("button", { name: "Fechar efeitos sonoros" }).click();
     await bia.locator(".soundboard-panel").getByRole("button", { name: "Fechar efeitos sonoros" }).click();
   });

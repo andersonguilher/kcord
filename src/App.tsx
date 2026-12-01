@@ -4,9 +4,11 @@ import connectToChannelSound from "./assets/sounds/connect_to_channel.wav";
 import disconnectFromChannelSound from "./assets/sounds/disconnect_from_channel.wav";
 import { AttachmentImagePreview } from "./components/attachments";
 import { LinkCard, MessageText, ScreenshotCard } from "./components/cards";
+import { CommandPalette } from "./components/commandPalette";
 import { CallIcon, NoticeToast, ParticipantTile, StreamVideo, UserAvatar } from "./components/common";
 import { ScreenFullscreen } from "./components/ScreenFullscreen";
 import { StreamVolumeControl } from "./components/streamVolume";
+import { isCommandText, useCommandPalette } from "./hooks/useCommandPalette";
 import { FULL_STREAM_VOLUME, useStreamVolumes } from "./hooks/useStreamVolumes";
 import { SoundEmoji, SoundboardImport, SoundboardPanel } from "./components/soundboard";
 import { FLAT_VOICE_EQ, RemoteAudio, VOICE_EQ_BANDS, VOICE_EQ_PRESETS } from "./components/voiceAudio";
@@ -351,6 +353,7 @@ export default function App() {
     setNotice,
     playInterfaceCue,
   });
+  const { command, openCommands, closeCommands } = useCommandPalette({ enabled: joined, pushToTalkKey: inputMode === "ptt" ? pttKey : null });
   const {
     testingMicrophone,
     testFilterStatus,
@@ -1786,6 +1789,22 @@ export default function App() {
   const adminAppBytes = adminStats ? adminDayAppBytes(adminStats.totals) : 0;
   const adminRelayBytes = adminStats ? adminDayRelayBytes(adminStats.totals) : 0;
 
+  // "/" in an empty message box opens the command list instead of starting a message.
+  const changeComposer = (value: string, setDraft: (draft: string) => void) => {
+    if (value === "/") openCommands();
+    else setDraft(value);
+  };
+  // A command typed or pasted whole in the message box is run, never sent.
+  const submitComposer = (event: FormEvent, draft: string, setDraft: (draft: string) => void, send: (event: FormEvent) => void) => {
+    if (!isCommandText(draft)) {
+      send(event);
+      return;
+    }
+    event.preventDefault();
+    openCommands(draft.trim());
+    setDraft("");
+  };
+
   if (!joined) {
     return (
       <main className="entry-shell">
@@ -2246,12 +2265,12 @@ export default function App() {
               })}
             </section>
 
-            <form className="composer direct-composer" onSubmit={sendDirectMessage}>
+            <form className="composer direct-composer" onSubmit={(event) => submitComposer(event, directMessageDraft, setDirectMessageDraft, sendDirectMessage)}>
               <input ref={directFileInputRef} type="file" hidden onChange={(event) => void uploadFile(event.target.files?.[0], activeDirectContact.userId)} />
               <button type="button" className="attach-button" onClick={() => directFileInputRef.current?.click()} aria-label="Enviar arquivo, máximo 10 MB e disponível por 3 dias" title="Enviar arquivo · máximo 10 MB · disponível por 3 dias" disabled={uploading}>
                 {uploading ? "…" : <><CallIcon kind="attach" /><small>Arquivo</small></>}
               </button>
-              <input value={directMessageDraft} onChange={(event) => setDirectMessageDraft(event.target.value)} onPaste={(event) => pasteFile(event, activeDirectContact.userId)} placeholder={`Mensagem para @${activeDirectContact.name}`} maxLength={2000} autoFocus />
+              <input value={directMessageDraft} onChange={(event) => changeComposer(event.target.value, setDirectMessageDraft)} onPaste={(event) => pasteFile(event, activeDirectContact.userId)} placeholder={`Mensagem para @${activeDirectContact.name}`} maxLength={2000} autoFocus />
               <button type="submit" className="send-button" aria-label="Enviar mensagem"><CallIcon kind="send" /><span>Enviar</span></button>
             </form>
           </>
@@ -2330,12 +2349,12 @@ export default function App() {
               <span>Respondendo a <strong>@{replyingTo.author}</strong></span>
               <button type="button" onClick={() => setReplyingTo(null)} aria-label="Cancelar resposta">×</button>
             </div>}
-            <form className="composer" onSubmit={sendMessage}>
+            <form className="composer" onSubmit={(event) => submitComposer(event, messageDraft, setMessageDraft, sendMessage)}>
               <input ref={fileInputRef} type="file" hidden accept={screenshotChannelActive ? ".png,.jpg,.jpeg,.gif,.webp" : undefined} onChange={(event) => void uploadFile(event.target.files?.[0])} />
               <button type="button" className="attach-button" onClick={() => fileInputRef.current?.click()} aria-label={screenshotChannelActive ? "Enviar imagem, máximo 10 MB" : "Enviar arquivo, máximo 10 MB e disponível por 3 dias"} title={linksChannelActive ? "Este canal aceita apenas links" : screenshotChannelActive ? "Enviar imagem · máximo 10 MB · fica salva no canal" : "Enviar arquivo · máximo 10 MB · disponível por 3 dias"} disabled={uploading || linksChannelActive}>
                 {uploading ? "…" : <><CallIcon kind="attach" /><small>Arquivo</small></>}
               </button>
-              <input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} onPaste={(event) => pasteFile(event)} placeholder={screenshotChannelActive ? `Cole um print (Ctrl+V) em #${activeChannelData.name}` : linksChannelActive ? `Cole um link em #${activeChannelData.name}` : `Mensagem em #${activeChannelData.name}`} maxLength={2000} />
+              <input value={messageDraft} onChange={(event) => changeComposer(event.target.value, setMessageDraft)} onPaste={(event) => pasteFile(event)} placeholder={screenshotChannelActive ? `Cole um print (Ctrl+V) em #${activeChannelData.name}` : linksChannelActive ? `Cole um link em #${activeChannelData.name}` : `Mensagem em #${activeChannelData.name}`} maxLength={2000} />
               <button type="submit" className="send-button" aria-label="Enviar mensagem"><CallIcon kind="send" /><span>Enviar</span></button>
             </form>
           </>
@@ -3215,6 +3234,7 @@ export default function App() {
           </section>
         </div>
       )}
+      {command && <CommandPalette key={command.session} initialText={command.text} onClose={closeCommands} />}
       {toast && <NoticeToast key={toast.id} text={toast.text} onClose={closeToast} />}
       {desktopUpdate && !["idle", "checking", "development"].includes(desktopUpdate.state) && (
         <aside className={`desktop-update-notice state-${desktopUpdate.state}`} role="status" aria-live="assertive">

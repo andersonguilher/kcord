@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import type { SoundboardSound } from "../../shared/protocol";
 import { MAX_SOUND_BYTES, MAX_SOUND_SECONDS } from "../../shared/soundboard-limits";
+import { useSoundFavorites } from "../hooks/useSoundFavorites";
 
 export function SoundEmoji({ sound }: { sound: SoundboardSound }) {
   return sound.emojiUrl
@@ -87,10 +88,13 @@ export function SoundboardPanel({ sounds, volume, blockedReason, canManage, onVo
   onClose: () => void;
 }) {
   const [search, setSearch] = useState("");
+  const { favorites, toggleFavorite } = useSoundFavorites();
   const [adding, setAdding] = useState(false);
   const [removalError, setRemovalError] = useState("");
   const query = searchable(search.trim());
-  const visible = query ? sounds.filter((sound) => searchable(sound.name).includes(query)) : sounds;
+  const matching = query ? sounds.filter((sound) => searchable(sound.name).includes(query)) : sounds;
+  // Starred effects come first; each group keeps the community's order.
+  const visible = [...matching.filter((sound) => favorites.includes(sound.id)), ...matching.filter((sound) => !favorites.includes(sound.id))];
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
@@ -105,7 +109,7 @@ export function SoundboardPanel({ sounds, volume, blockedReason, canManage, onVo
     if (response?.status !== 204) setRemovalError("Não foi possível apagar o efeito.");
   };
   const playButton = (sound: SoundboardSound) => (
-    <button key={sound.id} type="button" disabled={Boolean(blockedReason)} title={sound.name} onClick={() => onPlay(sound.id)}>
+    <button type="button" disabled={Boolean(blockedReason)} title={sound.name} onClick={() => onPlay(sound.id)}>
       <SoundEmoji sound={sound} /><span>{sound.name}</span>
     </button>
   );
@@ -131,12 +135,16 @@ export function SoundboardPanel({ sounds, volume, blockedReason, canManage, onVo
         : visible.length === 0
           ? <p className="soundboard-note">Nenhum efeito com esse nome.</p>
           : <div className="soundboard-grid">
-            {visible.map((sound) => canManage && sound.custom
-              ? <div key={sound.id} className="sound-item">
-                {playButton(sound)}
-                <button type="button" className="sound-delete" title="Apagar efeito" aria-label={`Apagar o efeito ${sound.name}`} onClick={() => void remove(sound)}>×</button>
-              </div>
-              : playButton(sound))}
+            {visible.map((sound) => {
+              const favorite = favorites.includes(sound.id);
+              return (
+                <div key={sound.id} className="sound-item">
+                  {playButton(sound)}
+                  <button type="button" className={`sound-favorite ${favorite ? "active" : ""}`} title={favorite ? "Tirar dos favoritos" : "Favoritar"} aria-label={`Favorito: ${sound.name}`} aria-pressed={favorite} onClick={() => toggleFavorite(sound.id)}>{favorite ? "★" : "☆"}</button>
+                  {canManage && sound.custom && <button type="button" className="sound-delete" title="Apagar efeito" aria-label={`Apagar o efeito ${sound.name}`} onClick={() => void remove(sound)}>×</button>}
+                </div>
+              );
+            })}
           </div>}
     </section>
   );
