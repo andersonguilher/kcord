@@ -1,5 +1,7 @@
 import { initials } from "../lib/format";
+import type { ConnectionQuality } from "../lib/connectionQuality";
 import type { CallIconKind } from "../types";
+import { ConnectionBadge } from "./connectionBadge";
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 export function CallIcon({ kind }: { kind: CallIconKind }) {
@@ -70,13 +72,14 @@ export function NoticeToast({ text, onClose }: { text: string; onClose: () => vo
   );
 }
 
-export function ParticipantTile({ name, avatarUrl, cameraStream, local, speaking, muted, onContextMenu }: {
+export function ParticipantTile({ name, avatarUrl, cameraStream, local, speaking, muted, connection, onContextMenu }: {
   name: string;
   avatarUrl?: string | null;
   cameraStream?: MediaStream | null;
   local?: boolean;
   speaking?: boolean;
   muted?: boolean;
+  connection?: ConnectionQuality;
   onContextMenu?: (event: ReactMouseEvent<HTMLElement>) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -88,7 +91,7 @@ export function ParticipantTile({ name, avatarUrl, cameraStream, local, speaking
   return (
     <article className={`call-tile participant-tile ${cameraStream ? "has-camera" : ""} ${speaking ? "speaking" : ""}`} onContextMenu={onContextMenu}>
       {cameraStream ? <video ref={videoRef} autoPlay playsInline muted={local} /> : <UserAvatar name={name} url={avatarUrl} className="participant-avatar" />}
-      <footer><strong>{name}{local ? " · você" : ""}</strong><span>{muted ? "microfone desligado" : speaking ? "falando" : "em voz"}</span></footer>
+      <footer><strong>{name}{local ? " · você" : ""}</strong><span>{muted ? "microfone desligado" : speaking ? "falando" : "em voz"}</span>{connection && <ConnectionBadge quality={connection} whose={local ? "sua conexão" : `com ${name}`} />}</footer>
     </article>
   );
 }

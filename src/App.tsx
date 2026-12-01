@@ -5,10 +5,12 @@ import disconnectFromChannelSound from "./assets/sounds/disconnect_from_channel.
 import { AttachmentImagePreview } from "./components/attachments";
 import { LinkCard, MessageText, ScreenshotCard } from "./components/cards";
 import { CommandPalette } from "./components/commandPalette";
+import { ConnectionBadge } from "./components/connectionBadge";
 import { CallIcon, NoticeToast, ParticipantTile, StreamVideo, UserAvatar } from "./components/common";
 import { ScreenFullscreen } from "./components/ScreenFullscreen";
 import { StreamVolumeControl } from "./components/streamVolume";
 import { isCommandText, useCommandPalette } from "./hooks/useCommandPalette";
+import { useConnectionQuality } from "./hooks/useConnectionQuality";
 import { FULL_STREAM_VOLUME, useStreamVolumes } from "./hooks/useStreamVolumes";
 import { SoundEmoji, SoundboardImport, SoundboardPanel } from "./components/soundboard";
 import { FLAT_VOICE_EQ, RemoteAudio, VOICE_EQ_BANDS, VOICE_EQ_PRESETS } from "./components/voiceAudio";
@@ -528,6 +530,7 @@ export default function App() {
     remoteStreams: liveKitRemoteStreams,
     remoteCameraStreams: liveKitRemoteCameraStreams,
     remoteScreenStreams: liveKitRemoteScreenStreams,
+    connectionQualities: liveKitConnectionQualities,
     liveKitActiveRef,
     joinLiveKit,
     leaveLiveKit,
@@ -546,7 +549,9 @@ export default function App() {
       leaveVoiceRef.current();
     },
   });
+  const meshConnectionQualities = useConnectionQuality({ peersRef, localPeerId: () => socketRef.current?.id, active: Boolean(voiceChannel) });
   // A room uses one backend, so at most one of the two sets has anything in it.
+  const connectionQualities = useMemo(() => ({ ...meshConnectionQualities, ...liveKitConnectionQualities }), [meshConnectionQualities, liveKitConnectionQualities]);
   const remoteStreams = useMemo(() => ({ ...meshRemoteStreams, ...liveKitRemoteStreams }), [meshRemoteStreams, liveKitRemoteStreams]);
   const remoteCameraStreams = useMemo(() => ({ ...meshRemoteCameraStreams, ...liveKitRemoteCameraStreams }), [meshRemoteCameraStreams, liveKitRemoteCameraStreams]);
   const remoteScreenStreams = useMemo(() => ({ ...meshRemoteScreenStreams, ...liveKitRemoteScreenStreams }), [meshRemoteScreenStreams, liveKitRemoteScreenStreams]);
@@ -626,6 +631,7 @@ export default function App() {
     return [...byAccount.values()];
   }, [members]);
   const availableScreens = Object.entries(screenPreviews);
+  const ownConnection = connectionQualities[socketRef.current?.id ?? ""];
   const activeScreenMember = activeScreenPeerId ? members.find((member) => member.socketId === activeScreenPeerId) : undefined;
   const watchedStreamKey = activeScreenMember ? memberVolumeKey(activeScreenMember) : null;
   const watchedStreamVolume = watchedStreamKey ? streamVolume(watchedStreamKey) : FULL_STREAM_VOLUME;
@@ -2007,7 +2013,7 @@ export default function App() {
               <div className="connection-glyph" aria-hidden="true"><CallIcon kind="connection" /></div>
               <div className="voice-status-copy"><strong>Voz conectada</strong><span>{voiceChannels.find((channel) => channel.id === voiceChannel)?.name} / {communityDisplayName}</span></div>
               <div className="voice-status-actions">
-                <div className="mini-waveform" aria-label="Qualidade da conexão">{[12, 20, 28, 18, 24].map((height, index) => <i key={index} style={{ height }} />)}</div>
+                {ownConnection && <ConnectionBadge quality={ownConnection} whose="sua conexão" />}
                 <button type="button" className="disconnect" title="Desconectar" aria-label="Desconectar da chamada" onClick={leaveVoice}><CallIcon kind="hangup" /></button>
               </div>
             </div>
@@ -2135,7 +2141,7 @@ export default function App() {
                   {screenStream.getAudioTracks().length === 0 && (
                     <span className="stream-no-audio own" title="Sua transmissão está sem o som do computador.">SEM ÁUDIO</span>
                   )}
-                  <footer><strong>{name}</strong><span>Sua tela · {screenViewerLabel}</span>{!cameraStream && !micEnabled && <em>microfone desligado</em>}</footer>
+                  <footer><strong>{name}</strong><span>Sua tela · {screenViewerLabel}</span>{!cameraStream && !micEnabled && <em>microfone desligado</em>}{!cameraStream && ownConnection && <ConnectionBadge quality={ownConnection} whose="sua conexão" />}</footer>
                 </article>
               ) : null;
 
@@ -2167,7 +2173,7 @@ export default function App() {
                       <button type="button" onClick={() => openScreenFullscreen(peerId)} title="Assistir em tela cheia" aria-label={`Tela cheia: transmissão de ${participantName}`}><CallIcon kind="expand" /></button>
                       {watching && <button type="button" onClick={closeWatchedScreen} title="Parar de assistir" aria-label="Parar de assistir">×</button>}
                     </div>
-                    <footer><strong>{participantName}</strong><span>Compartilhando a tela</span>{onlyTile && participant?.micEnabled === false && <em>microfone desligado</em>}</footer>
+                    <footer><strong>{participantName}</strong><span>Compartilhando a tela</span>{onlyTile && participant?.micEnabled === false && <em>microfone desligado</em>}{onlyTile && connectionQualities[peerId] && <ConnectionBadge quality={connectionQualities[peerId]} whose={`com ${participantName}`} />}</footer>
                   </article>
                 );
               });
@@ -2183,6 +2189,7 @@ export default function App() {
                     local={local}
                     speaking={local ? transmitting : member.voiceDetected}
                     muted={local ? !micEnabled : member.micEnabled === false}
+                    connection={connectionQualities[member.socketId]}
                     onContextMenu={local ? undefined : (event) => openUserContextMenu(event, member)}
                   />
                 );

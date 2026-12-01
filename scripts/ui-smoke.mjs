@@ -379,6 +379,15 @@ try {
     }
   });
 
+  await step("voice: each member sees the quality of the other connection and of their own", async () => {
+    // Peer to peer measures the ping; LiveKit only rates the connection.
+    const text = useLiveKit ? /boa|ruim/ : /\d+ ms/;
+    for (const [page, other] of [[ana, "Bia"], [bia, "Ana"]]) {
+      await page.locator(".participant-tile", { hasText: other }).getByRole("img", { name: new RegExp(`\\(com ${other}\\)`) }).filter({ hasText: text }).waitFor({ timeout: 25_000 });
+      await page.locator(".sidebar-voice-panel").getByRole("img", { name: /\(sua conexão\)/ }).filter({ hasText: text }).waitFor({ timeout: 25_000 });
+    }
+  });
+
   await step("voice: a soundboard effect reaches the room, and a muted member cannot play one", async () => {
     await ana.locator('.sidebar-media-actions button[title="Efeitos sonoros"]').click();
     const panel = ana.locator(".soundboard-panel");
