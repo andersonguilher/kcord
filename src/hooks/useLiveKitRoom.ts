@@ -10,6 +10,7 @@ import {
 } from "livekit-client";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Socket } from "socket.io-client";
+import { DISCONNECTED, type ConnectionQuality } from "../lib/connectionQuality";
 import type { ScreenEncoding, ScreenPreview } from "../types";
 
 export type LiveKitRoomOptions = {
@@ -52,6 +53,13 @@ function withoutPeer(streams: Streams, peerId: string): Streams {
   return next;
 }
 
+/** LiveKit's own rating of a member's connection to the server; it measures no ping. */
+function ratedQuality(rating: string): ConnectionQuality | null {
+  if (rating === "lost") return DISCONNECTED;
+  if (rating === "poor") return { level: "poor", pingMs: null, lossPercent: null };
+  return rating === "excellent" || rating === "good" ? { level: "good", pingMs: null, lossPercent: null } : null;
+}
+
 const isScreenSource = (source: Track.Source) => source === Track.Source.ScreenShare || source === Track.Source.ScreenShareAudio;
 
 /**
@@ -68,6 +76,8 @@ export function useLiveKitRoom(options: LiveKitRoomOptions) {
   const [remoteStreams, setRemoteStreams] = useState<Streams>({});
   const [remoteCameraStreams, setRemoteCameraStreams] = useState<Streams>({});
   const [remoteScreenStreams, setRemoteScreenStreams] = useState<Streams>({});
+  /** How the server rates each member's connection, this member included, by socket id. */
+  const [connectionQualities, setConnectionQualities] = useState<Record<string, ConnectionQuality>>({});
   /** Bumped once the room is connected, so the publish effects run for what already exists. */
   const [connectionVersion, setConnectionVersion] = useState(0);
 
@@ -118,6 +128,7 @@ export function useLiveKitRoom(options: LiveKitRoomOptions) {
     setRemoteStreams({});
     setRemoteCameraStreams({});
     setRemoteScreenStreams({});
+    setConnectionQualities({});
   }, []);
 
   /** Leaves the room. The app keeps ownership of its own tracks, so none is stopped here. */
@@ -155,6 +166,14 @@ export function useLiveKitRoom(options: LiveKitRoomOptions) {
       setRemoteStreams((current) => withoutPeer(current, participant.identity));
       setRemoteCameraStreams((current) => withoutPeer(current, participant.identity));
       setRemoteScreenStreams((current) => withoutPeer(current, participant.identity));
+      setConnectionQualities((current) => {
+        const { [participant.identity]: _left, ...rest } = current;
+        return rest;
+      });
+    });
+    room.on(RoomEvent.ConnectionQualityChanged, (rating, participant) => {
+      const quality = ratedQuality(rating);
+      if (quality) setConnectionQualities((current) => ({ ...current, [participant.identity]: quality }));
     });
     room.on(RoomEvent.Disconnected, () => {
       if (roomRef.current !== room) return;
@@ -247,6 +266,7 @@ export function useLiveKitRoom(options: LiveKitRoomOptions) {
     remoteStreams,
     remoteCameraStreams,
     remoteScreenStreams,
+    connectionQualities,
     liveKitActiveRef: activeRef,
     joinLiveKit: join,
     leaveLiveKit: leave,

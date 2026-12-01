@@ -926,8 +926,15 @@ button { border-radius: 4px; }
 .sidebar-voice-status strong { font-size: .88rem; }
 .sidebar-voice-status span { overflow: hidden; font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
 .voice-status-actions { display: flex; flex: 0 0 auto; gap: 2px; }
-.mini-waveform { height: 28px; display: flex; align-items: center; gap: 2px; padding: 0 4px; color: #b5bac1; }
-.mini-waveform i { width: 2px; border-radius: 2px; background: currentColor; }
+/* Signal bars and ping of a voice connection. */
+.connection-badge { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; color: #b5bac1; font-size: .62rem; font-weight: 650; white-space: nowrap; }
+.connection-badge svg { width: 14px; height: 12px; }
+.connection-badge rect { fill: #4e5058; }
+.connection-badge.good rect.on { fill: #23a559; }
+.connection-badge.fair { color: #f0b232; }
+.connection-badge.fair rect.on { fill: #f0b232; }
+.connection-badge.poor { color: #fa777c; }
+.connection-badge.poor rect.on { fill: #f23f42; }
 .voice-status-actions button,
 .sidebar-media-actions button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #b5bac1; cursor: pointer; }
 .voice-status-actions button { width: 28px; height: 28px; }

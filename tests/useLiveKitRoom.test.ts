@@ -76,6 +76,7 @@ vi.mock("livekit-client", () => ({
     TrackUnsubscribed: "trackUnsubscribed",
     ParticipantDisconnected: "participantDisconnected",
     Disconnected: "disconnected",
+    ConnectionQualityChanged: "connectionQualityChanged",
   },
   Track: { Source: { Microphone: "microphone", Camera: "camera", ScreenShare: "screen_share", ScreenShareAudio: "screen_share_audio" } },
 }));
@@ -382,5 +383,26 @@ describe("leaving", () => {
     const connected = room();
     view.unmount();
     expect(connected.disconnectArgs).toEqual([false]);
+  });
+});
+
+describe("connection quality", () => {
+  it("follows the server's rating of each member and forgets who left", async () => {
+    const view = setup();
+    await join(view);
+    const rate = (rating: string, identity: string) => act(() => room().emit("connectionQualityChanged", rating, { identity }));
+    rate("excellent", "sock-1");
+    rate("poor", "sock-2");
+    rate("unknown", "sock-3");
+    expect(view.result.current.connectionQualities).toEqual({
+      "sock-1": { level: "good", pingMs: null, lossPercent: null },
+      "sock-2": { level: "poor", pingMs: null, lossPercent: null },
+    });
+    rate("lost", "sock-2");
+    expect(view.result.current.connectionQualities["sock-2"].disconnected).toBe(true);
+    act(() => room().emit("participantDisconnected", { identity: "sock-2" }));
+    expect(Object.keys(view.result.current.connectionQualities)).toEqual(["sock-1"]);
+    act(() => view.result.current.leaveLiveKit());
+    expect(view.result.current.connectionQualities).toEqual({});
   });
 });
