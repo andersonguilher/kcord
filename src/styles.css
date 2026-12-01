@@ -1094,6 +1094,17 @@ button { border-radius: 4px; }
 .stream-tile-actions button { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgba(17,18,20,.9); color: white; cursor: pointer; }
 .stream-tile-actions button:hover { background: #404249; }
 .stream-tile-actions .call-icon { width: 16px; height: 16px; }
+/* Volume of a watched screen, on its tile and in full screen. The padding bridges the gap to the button. */
+.stream-volume { position: relative; display: flex; }
+.stream-volume > button.danger { color: #f23f42; }
+.stream-volume-popover { position: absolute; z-index: 4; left: 50%; bottom: 100%; padding-bottom: 8px; transform: translateX(-50%); visibility: hidden; opacity: 0; transition: opacity .15s ease, visibility .15s; }
+.stream-volume:hover .stream-volume-popover,
+.stream-volume:has(:focus-visible) .stream-volume-popover,
+.stream-volume:has(:active) .stream-volume-popover { visibility: visible; opacity: 1; }
+.stream-volume-panel { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(17,18,20,.96); box-shadow: 0 8px 20px rgba(0,0,0,.45); }
+.stream-volume-panel input { width: 100px; accent-color: #5865f2; cursor: pointer; }
+.stream-volume-panel output { min-width: 4ch; color: #dbdee1; font-size: .65rem; font-weight: 700; text-align: right; }
+.screen-viewer-controls .stream-volume-popover { padding-bottom: 16px; }
 .own-stream-tile { box-shadow: inset 0 0 0 2px rgba(35,165,89,.7); }
 /* An outline, because the video would cover an inset shadow. */
 .stream-tile.speaking { outline: 3px solid #23a559; outline-offset: -3px; }

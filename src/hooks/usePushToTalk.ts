@@ -105,6 +105,8 @@ export function usePushToTalk({ voiceChannel, micEnabled, serverMuted, serverDea
   useEffect(() => {
     const isTyping = (target: EventTarget | null) => {
       const element = target as HTMLElement | null;
+      // A slider takes no text: it keeps the focus after being dragged, and talking must still work.
+      if (element?.tagName === "INPUT" && (element as HTMLInputElement).type === "range") return false;
       return element?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element?.tagName ?? "");
     };
     const press = (event: KeyboardEvent) => {
