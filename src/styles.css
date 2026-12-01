@@ -969,6 +969,38 @@ button { border-radius: 4px; }
 .soundboard-grid .sound-item > button:first-child { flex: 1; }
 .soundboard-grid .sound-item .sound-delete { flex: 0 0 24px; justify-content: center; padding: 0; color: #b5bac1; }
 .soundboard-grid .sound-item .sound-delete:hover { background: #da373c; color: white; }
+.soundboard-grid .sound-item .sound-favorite { flex: 0 0 24px; justify-content: center; padding: 0; color: #949ba4; font-size: .9rem; }
+.soundboard-grid .sound-item .sound-favorite.active { color: #f0b232; }
+/* Commands typed after "/" and their answer, over the app without blocking it. */
+.command-palette { position: fixed; z-index: 95; left: 50%; bottom: 96px; width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 130px); overflow-y: auto; display: grid; gap: 10px; padding: 12px; transform: translateX(-50%); border: 1px solid #1f2023; border-radius: 10px; background: #2b2d31; color: #dbdee1; box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+.command-palette header { display: flex; align-items: center; justify-content: space-between; font-size: .86rem; }
+.command-palette header button { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #b5bac1; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.command-palette header button:hover { background: #35373c; color: white; }
+.command-palette form input { width: 100%; padding: 9px 11px; border: 0; border-radius: 6px; background: #1e1f22; color: #f2f3f5; font-size: .9rem; }
+.command-palette ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.command-palette li button { width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: #f2f3f5; text-align: left; cursor: pointer; }
+.command-palette li button:hover, .command-palette li button.highlighted { background: #404249; }
+.command-palette li b { font: 700 .8rem "Consolas", monospace; }
+.command-palette li span { color: #b5bac1; font-size: .72rem; }
+.command-palette p { margin: 0; color: #b5bac1; font-size: .74rem; }
+.command-palette p.error { color: #fa777c; }
+.command-palette > small { color: #949ba4; font-size: .62rem; }
+@media (max-width: 720px) { .command-palette { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); max-height: 60svh; } }
+/* The latest weather report of an airport. */
+.metar-card { display: grid; gap: 8px; width: 100%; padding: 12px 14px; border: 1px solid #2c3a4f; border-radius: 10px; background: #161d2b; color: #dbdee1; font-size: .78rem; }
+.metar-card header { display: flex; align-items: center; gap: 8px; }
+.metar-card header b { padding: 0; background: none; color: #f2f3f5; font-size: .95rem; }
+.metar-card header span { min-width: 0; overflow: hidden; color: #949ba4; font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }
+.metar-category { margin-left: auto; padding: 3px 7px; border-radius: 4px; background: #248046; color: white; font-size: .6rem; font-style: normal; font-weight: 800; }
+.metar-category.mvfr { background: #2f6fdb; }
+.metar-category.ifr { background: #da373c; }
+.metar-category.lifr { background: #a63fc4; }
+.metar-card dl { display: grid; gap: 4px; margin: 0; }
+.metar-card dl div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+.metar-card dt { color: #949ba4; }
+.metar-card dd { margin: 0; }
+.metar-card code { padding: 7px 8px; border-radius: 6px; background: #0e131e; color: #b9c7d8; font-size: .7rem; overflow-wrap: anywhere; }
+.metar-card small { color: #949ba4; font-size: .62rem; }
 .sound-emoji { width: 20px; height: 20px; flex: 0 0 20px; display: inline-grid; place-items: center; object-fit: contain; font-style: normal; line-height: 1; }
 .voice-member-sound { display: inline-flex; margin-left: 6px; font-style: normal; }
 .voice-members .voice-member-sound .sound-emoji { min-height: 0; display: inline-grid; font-size: .95rem; }

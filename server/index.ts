@@ -9,6 +9,7 @@ import { Server } from "socket.io";
 import { ChatStore, type ChatMessage, type DirectMessage } from "./chat-store.ts";
 import { fetchDiscordTemplate, type CommunityConfig } from "./discord-template.ts";
 import { createLinkPreviewRouter, warmLinkPreview } from "./link-preview.ts";
+import { createMetarRouter } from "./metar.ts";
 import { createClientReportsRouter } from "./client-reports.ts";
 import { createTrafficTracker, emptyTrafficDay } from "./traffic.ts";
 import { registerChatHandlers } from "./chat-handlers.ts";
@@ -193,6 +194,7 @@ app.use((request, response, next) => {
 app.use(express.json({ limit: "32kb", inflate: false }));
 app.use(createDiscordIntegrationRouter(() => community));
 app.use(createLinkPreviewRouter((request) => getDiscordSocketIdentity(request.headers.cookie)?.kafcordUserId ?? null));
+app.use(createMetarRouter((request) => getDiscordSocketIdentity(request.headers.cookie)?.kafcordUserId ?? null));
 app.use(createClientReportsRouter({
   state,
   dataDirectory,
