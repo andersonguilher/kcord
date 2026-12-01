@@ -114,6 +114,16 @@ describe("keyboard", () => {
     expect(result.current.pttPressed).toBe(false);
   });
 
+  it("still talks while a volume slider keeps the focus", () => {
+    const { result } = mount();
+    const slider = document.createElement("input");
+    slider.type = "range";
+    document.body.appendChild(slider);
+    key("keydown", "ShiftRight", {}, slider);
+    expect(result.current.pttPressed).toBe(true);
+    slider.remove();
+  });
+
   it("releases when the window loses focus, unless the desktop hook owns the state", () => {
     const { result } = mount();
     key("keydown", "ShiftRight");

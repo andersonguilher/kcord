@@ -6,6 +6,8 @@ import { AttachmentImagePreview } from "./components/attachments";
 import { LinkCard, MessageText, ScreenshotCard } from "./components/cards";
 import { CallIcon, NoticeToast, ParticipantTile, StreamVideo, UserAvatar } from "./components/common";
 import { ScreenFullscreen } from "./components/ScreenFullscreen";
+import { StreamVolumeControl } from "./components/streamVolume";
+import { FULL_STREAM_VOLUME, useStreamVolumes } from "./hooks/useStreamVolumes";
 import { SoundEmoji, SoundboardImport, SoundboardPanel } from "./components/soundboard";
 import { FLAT_VOICE_EQ, RemoteAudio, VOICE_EQ_BANDS, VOICE_EQ_PRESETS } from "./components/voiceAudio";
 import { useAdminPanel } from "./hooks/useAdminPanel";
@@ -158,6 +160,8 @@ export default function App() {
       return {};
     }
   });
+
+  const { streamVolume, setStreamVolume, toggleStreamMute } = useStreamVolumes();
 
   const socketRef = useRef<Socket | null>(null);
   const mainViewRef = useRef(mainView);
@@ -620,6 +624,18 @@ export default function App() {
   }, [members]);
   const availableScreens = Object.entries(screenPreviews);
   const activeScreenMember = activeScreenPeerId ? members.find((member) => member.socketId === activeScreenPeerId) : undefined;
+  const watchedStreamKey = activeScreenMember ? memberVolumeKey(activeScreenMember) : null;
+  const watchedStreamVolume = watchedStreamKey ? streamVolume(watchedStreamKey) : FULL_STREAM_VOLUME;
+  // Shown on the watched tile and in full screen; a share without sound has nothing to adjust.
+  const watchedStreamVolumeControl = activeScreenPeerId && activeScreenMember && watchedStreamKey && remoteScreenStreams[activeScreenPeerId]?.getAudioTracks().length ? (
+    <StreamVolumeControl
+      name={activeScreenMember.name}
+      volume={watchedStreamVolume.volume}
+      muted={watchedStreamVolume.muted}
+      onVolumeChange={(volume) => setStreamVolume(watchedStreamKey, volume)}
+      onToggleMute={() => toggleStreamMute(watchedStreamKey)}
+    />
+  ) : null;
   const communityDisplayName = community.importedFrom?.sourceName || community.name;
   const viewingVoice = Boolean(voiceChannel && mainView === "voice");
   const viewingDirect = mainView === "direct" && Boolean(activeDirectContact);
@@ -2127,6 +2143,7 @@ export default function App() {
                       <span className="stream-no-audio" title={`${participantName} está transmitindo sem o som do computador.`}>SEM ÁUDIO</span>
                     )}
                     <div className="stream-tile-actions">
+                      {isLive && watchedStreamVolumeControl}
                       {watching && <button type="button" onClick={() => toggleExpandedScreen(peerId)} title={expandedScreenPeerId === peerId ? "Retornar à grade" : "Expandir transmissão na grade"} aria-label={expandedScreenPeerId === peerId ? "Retornar à grade" : "Expandir transmissão na grade"}><CallIcon kind="focus" /></button>}
                       <button type="button" onClick={() => openScreenFullscreen(peerId)} title="Assistir em tela cheia" aria-label={`Tela cheia: transmissão de ${participantName}`}><CallIcon kind="expand" /></button>
                       {watching && <button type="button" onClick={closeWatchedScreen} title="Parar de assistir" aria-label="Parar de assistir">×</button>}
@@ -2345,7 +2362,7 @@ export default function App() {
                 key={`screen-${activeScreenPeerId}`}
                 stream={remoteScreenStreams[activeScreenPeerId] ?? null}
                 outputDeviceId={outputDeviceId}
-                outputVolume={deafened ? 0 : Math.round(outputVolume * ((activeScreenMember ? userVolumes[memberVolumeKey(activeScreenMember)] : 100) ?? 100) / 100)}
+                outputVolume={deafened || watchedStreamVolume.muted ? 0 : Math.round(outputVolume * (watchedStreamVolume.volume / 100))}
               />
             )}
           </div>
@@ -2390,6 +2407,7 @@ export default function App() {
           onClose={closeScreenFullscreen}
           onStopWatching={closeWatchedScreen}
         >
+          {fullscreenStream && watchedStreamVolumeControl}
           <button type="button" disabled={microphoneLockedByServer} title={microphoneLockedByServer ? "Microfone desativado pelo servidor" : micEnabled ? "Desligar microfone" : "Ligar microfone"} aria-label={microphoneLockedByServer ? "Microfone desativado pelo servidor" : micEnabled ? "Desligar microfone" : "Ligar microfone"} onClick={toggleMicrophone} className={!micEnabled || microphoneLockedByServer ? "danger" : transmitting ? "active" : ""}><CallIcon kind={!micEnabled || microphoneLockedByServer ? "mic-off" : "mic"} /></button>
           <button type="button" disabled={serverDeafened} title={serverDeafened ? "Áudio desativado pelo servidor" : deafened ? "Reativar áudio" : "Desativar áudio"} aria-label={serverDeafened ? "Áudio desativado pelo servidor" : deafened ? "Reativar áudio" : "Desativar áudio"} onClick={toggleDeafen} className={deafened || serverDeafened ? "danger" : ""}><CallIcon kind={deafened || serverDeafened ? "headphones-off" : "headphones"} /></button>
         </ScreenFullscreen>
@@ -2466,7 +2484,7 @@ export default function App() {
             </div>
           )}
           <label className="context-volume-control">
-            <span><b>Volume do usuário</b><output>{userVolumes[memberVolumeKey(userContextMenu.member)] ?? 100}%</output></span>
+            <span><b>Volume da voz</b><output>{userVolumes[memberVolumeKey(userContextMenu.member)] ?? 100}%</output></span>
             <input
               type="range"
               min="0"

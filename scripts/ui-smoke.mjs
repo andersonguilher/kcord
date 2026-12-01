@@ -452,6 +452,21 @@ try {
       await framesArrive(watchedVideo, { what: "screen share watched again" });
       if (await noSound.count()) throw new Error("the screen lost its sound when watched again");
 
+      // The screen has its own volume, apart from the sharer's voice. Its player comes after the voices.
+      const players = () => bia.locator(".remote-audio-bank audio").evaluateAll((audios) => audios.map((audio) => ({ volume: audio.volume, muted: audio.muted })));
+      const tile = bia.locator(".call-grid .stream-tile");
+      const slider = tile.getByRole("slider", { name: "Volume da transmissão de Ana" });
+      const voiceBefore = (await players()).slice(0, -1);
+      await tile.getByRole("button", { name: "Silenciar a transmissão de Ana" }).hover();
+      await slider.fill("30");
+      await bia.waitForFunction(() => [...document.querySelectorAll(".remote-audio-bank audio")].at(-1)?.volume === 0.3);
+      await tile.getByRole("button", { name: "Silenciar a transmissão de Ana" }).click();
+      await bia.waitForFunction(() => [...document.querySelectorAll(".remote-audio-bank audio")].at(-1)?.muted === true);
+      await tile.getByRole("button", { name: "Ativar o som da transmissão de Ana" }).click();
+      await bia.waitForFunction(() => [...document.querySelectorAll(".remote-audio-bank audio")].at(-1)?.muted === false);
+      if ((await players()).at(-1).volume !== 0.3) throw new Error("unmuting did not bring the screen volume back");
+      if (JSON.stringify((await players()).slice(0, -1)) !== JSON.stringify(voiceBefore)) throw new Error("the screen volume changed a voice");
+
       const viewer = bia.getByRole("dialog", { name: "Tela de Ana em tela cheia" });
       const openViewer = async () => {
         await bia.getByRole("button", { name: "Tela cheia: transmissão de Ana" }).click();
@@ -459,6 +474,8 @@ try {
         await framesArrive(viewer.locator("video"), { what: "screen share in full screen" });
       };
       await openViewer();
+      await viewer.getByRole("button", { name: "Silenciar a transmissão de Ana" }).hover();
+      if (await viewer.getByRole("slider", { name: "Volume da transmissão de Ana" }).inputValue() !== "30") throw new Error("full screen shows another screen volume");
       await viewer.getByRole("button", { name: "Sair da tela cheia" }).click();
       await viewer.waitFor({ state: "detached" });
       await bia.waitForFunction(() => !document.fullscreenElement);
