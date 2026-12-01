@@ -442,6 +442,16 @@ try {
       await framesArrive(watchedVideo, { what: "screen share" });
       await ana.getByText(/assistindo/).first().waitFor({ timeout: 15_000 });
 
+      // Watching again sends the same tracks a second time: the screen must keep its sound.
+      const noSound = bia.locator(".call-grid .stream-tile .stream-no-audio");
+      if (await noSound.count()) throw new Error("the screen share arrived without sound");
+      await bia.locator(".call-grid .stream-tile").getByRole("button", { name: "Parar de assistir" }).click();
+      await watchedVideo.waitFor({ state: "detached" });
+      await watchButton.click();
+      await watchedVideo.waitFor({ timeout: 20_000 });
+      await framesArrive(watchedVideo, { what: "screen share watched again" });
+      if (await noSound.count()) throw new Error("the screen lost its sound when watched again");
+
       const viewer = bia.getByRole("dialog", { name: "Tela de Ana em tela cheia" });
       const openViewer = async () => {
         await bia.getByRole("button", { name: "Tela cheia: transmissão de Ana" }).click();

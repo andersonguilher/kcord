@@ -113,8 +113,12 @@ export function usePeerConnections(options: PeerConnectionOptions) {
       const trackKey = `${peerId}:${event.track.id}`;
       const declaredKind = remoteTrackKindsRef.current.get(trackKey);
       remoteTrackKindsRef.current.delete(trackKey);
+      // The declared id does not survive sending the same screen again on a connection: the browser
+      // gives the track a new one. A shared screen is still the only stream with both sound and video.
+      const incoming = event.streams?.[0];
+      const sharedScreen = Boolean(incoming?.getAudioTracks().length && incoming.getVideoTracks().length);
       const kind = declaredKind
-        ?? (event.track.kind === "audio" ? "audio" : activeScreenPeerIdRef.current === peerId ? "screen" : "camera");
+        ?? (sharedScreen ? "screen" : event.track.kind === "audio" ? "audio" : activeScreenPeerIdRef.current === peerId ? "screen" : "camera");
       const update = kind === "audio" ? setRemoteStreams : kind === "screen" ? setRemoteScreenStreams : setRemoteCameraStreams;
       update((current) => {
         // A new camera or screen video replaces the previous one: the old track stays live but

@@ -37,6 +37,9 @@ class FakeStream {
   getVideoTracks() {
     return this.tracks.filter((track) => track.kind === "video");
   }
+  getAudioTracks() {
+    return this.tracks.filter((track) => track.kind === "audio");
+  }
   addTrack(track: FakeTrack) {
     this.tracks.push(track);
   }
@@ -55,7 +58,7 @@ class FakePeer {
   localDescription: unknown = null;
   appliedCandidates: unknown[] = [];
   onicecandidate: ((event: { candidate: { toJSON: () => unknown } | null }) => void) | null = null;
-  ontrack: ((event: { track: FakeTrack }) => void) | null = null;
+  ontrack: ((event: { track: FakeTrack; streams?: FakeStream[] }) => void) | null = null;
   onconnectionstatechange: (() => void) | null = null;
   failSetRemote = false;
   signalingState = "stable";
@@ -250,6 +253,29 @@ describe("routing incoming tracks", () => {
     arrive("b", forB);
     expect(result.current.remoteScreenStreams.a.getTracks()).toEqual([forA]);
     expect(result.current.remoteCameraStreams.b.getTracks()).toEqual([forB]);
+  });
+
+  it("keeps the sound of a screen watched again, whose tracks arrive with ids that were never declared", () => {
+    const { result } = renderHook(useHarness);
+    act(() => void result.current.createPeer("a"));
+    refs.activeScreenPeerIdRef.current = "a";
+    const audio = track("audio");
+    const video = track("video");
+    const streams = [new FakeStream([audio, video])];
+    act(() => peerOf("a").ontrack?.({ track: audio, streams }));
+    act(() => peerOf("a").ontrack?.({ track: video, streams }));
+    expect(result.current.remoteScreenStreams.a.getTracks()).toEqual([audio, video]);
+    expect(result.current.remoteStreams).toEqual({});
+  });
+
+  it("still treats undeclared sound that comes without video as a voice", () => {
+    const { result } = renderHook(useHarness);
+    act(() => void result.current.createPeer("a"));
+    refs.activeScreenPeerIdRef.current = "a";
+    const voice = track("audio");
+    act(() => peerOf("a").ontrack?.({ track: voice, streams: [new FakeStream([voice])] }));
+    expect(result.current.remoteStreams.a.getTracks()).toEqual([voice]);
+    expect(result.current.remoteScreenStreams).toEqual({});
   });
 
   it("uses a declared kind only once", () => {
