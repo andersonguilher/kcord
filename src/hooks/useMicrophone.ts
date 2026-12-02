@@ -59,12 +59,27 @@ export function useMicrophone(options: MicrophoneOptions) {
   const voiceActivityFrameRef = useRef<number | null>(null);
   const recoverMicrophoneRef = useRef<() => Promise<boolean>>(async () => false);
 
-  const createInputPipeline = async (deviceId: string) => {
+  /**
+   * `fallBackToDefault` opens the system's default microphone when the saved one is
+   * gone: unplugged, or renamed by Windows after a driver update. The saved choice is
+   * then forgotten, so the next call does not fail on it again.
+   */
+  const createInputPipeline = async (deviceId: string, fallBackToDefault = false) => {
     const { echoCancellation, noiseSuppression } = optionsRef.current;
-    const rawStream = await navigator.mediaDevices.getUserMedia({
-      audio: audioConstraints(deviceId, echoCancellation, noiseSuppression),
+    const capture = (id: string) => navigator.mediaDevices.getUserMedia({
+      audio: audioConstraints(id, echoCancellation, noiseSuppression),
       video: false,
     });
+    let rawStream: MediaStream;
+    let usedDefault = false;
+    try {
+      rawStream = await capture(deviceId);
+    } catch (error) {
+      if (!fallBackToDefault || !deviceId || !isMissingDeviceError(error)) throw error;
+      rawStream = await capture("");
+      usedDefault = true;
+      optionsRef.current.setInputDeviceId("");
+    }
     let context = new AudioContext(isAppleMobile() ? undefined : { sampleRate: VOICE_FILTER_SAMPLE_RATE });
     let source: MediaStreamAudioSourceNode;
     try {
@@ -85,7 +100,7 @@ export function useMicrophone(options: MicrophoneOptions) {
     // Safari distorts a Web Audio destination track sent over WebRTC, so iOS
     // sends the microphone track directly; Web Audio only feeds the meter there.
     // That also means iOS has no voice filter and no voice activity gate.
-    if (isAppleMobile()) return { rawStream, context, gain, analyser, gate: null, filterRoute: null, stream: rawStream };
+    if (isAppleMobile()) return { rawStream, context, gain, analyser, gate: null, filterRoute: null, stream: rawStream, usedDefault };
     const destination = context.createMediaStreamDestination();
     const gate = await createVoiceGate(context, { sensitivity: optionsRef.current.inputSensitivity, gating: optionsRef.current.inputMode === "voice" });
     const entry = gate?.node ?? gain;
@@ -93,7 +108,7 @@ export function useMicrophone(options: MicrophoneOptions) {
     gate?.node.connect(gain);
     gain.connect(destination);
     // The filter goes before the gate, so the gate judges the cleaned sound.
-    return { rawStream, context, gain, analyser, gate, filterRoute: { from: source, to: entry }, stream: destination.stream };
+    return { rawStream, context, gain, analyser, gate, filterRoute: { from: source, to: entry }, stream: destination.stream, usedDefault };
   };
 
   const installInputPipeline = (pipeline: Awaited<ReturnType<typeof createInputPipeline>>) => {
@@ -177,13 +192,17 @@ export function useMicrophone(options: MicrophoneOptions) {
     localAudioRef.current?.getAudioTracks().forEach((track) => { track.enabled = shouldTransmit; });
   }, [afkChannelId, inputMode, micEnabled, micPipelineVersion, pttPressed, serverDeafened, serverMuted, voiceChannel]);
 
-  /** Opens the microphone for a call; `enabled` is whether it starts out transmitting. */
+  /**
+   * Opens the microphone for a call; `enabled` is whether it starts out transmitting.
+   * Resolves to true when the saved microphone was missing and the default one is used.
+   */
   const startMicrophone = async (deviceId: string, enabled: boolean) => {
-    const pipeline = await createInputPipeline(deviceId);
+    const pipeline = await createInputPipeline(deviceId, true);
     pipeline.stream.getAudioTracks().forEach((track) => {
       track.enabled = enabled;
     });
     installInputPipeline(pipeline);
+    return pipeline.usedDefault;
   };
 
   /** Stops the capture and forgets every audio node. */
@@ -242,7 +261,7 @@ export function useMicrophone(options: MicrophoneOptions) {
       await new Promise((resolve) => window.setTimeout(resolve, 1500));
     }
     if (current?.readyState === "live" && !current.muted) return false;
-    const pipeline = await createInputPipeline(inputDeviceId);
+    const pipeline = await createInputPipeline(inputDeviceId, true);
     pipeline.stream.getAudioTracks().forEach((track) => { track.enabled = false; });
     installInputPipeline(pipeline);
     setMicPipelineVersion((version) => version + 1);
@@ -263,4 +282,18 @@ export function useMicrophone(options: MicrophoneOptions) {
     resumeInputContext,
     changeInputDevice,
   };
+}
+
+/** The chosen microphone no longer exists (or no microphone at all, for NotFoundError). */
+export function isMissingDeviceError(error: unknown) {
+  const name = (error as { name?: unknown } | null)?.name;
+  return name === "OverconstrainedError" || name === "NotFoundError";
+}
+
+/** What to tell someone whose microphone could not be opened to join a voice channel. */
+export function microphoneJoinError(error: unknown) {
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "Nenhum microfone encontrado. Conecte um microfone e tente entrar na sala de voz de novo.";
+  if (name === "NotReadableError") return "O microfone está em uso por outro programa ou travou. Feche o outro programa ou reconecte o microfone e tente de novo.";
+  return "Libere o microfone no navegador para entrar na sala de voz.";
 }

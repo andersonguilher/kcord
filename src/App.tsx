@@ -26,7 +26,7 @@ import { useChat } from "./hooks/useChat";
 import { useDesktopUpdate } from "./hooks/useDesktopUpdate";
 import { useInterfaceCue } from "./hooks/useInterfaceCue";
 import { useLiveKitRoom } from "./hooks/useLiveKitRoom";
-import { useMicrophone } from "./hooks/useMicrophone";
+import { microphoneJoinError, useMicrophone } from "./hooks/useMicrophone";
 import { usePeerConnections } from "./hooks/usePeerConnections";
 import { usePushToTalk } from "./hooks/usePushToTalk";
 import { clientReportLabels, clientReportStatusLabels, clientReportSystem, desktopSystemInfo, reportClientIssue, reportPageError } from "./lib/clientReports";
@@ -1505,7 +1505,7 @@ export default function App() {
       if (voiceChannelRef.current) suppressLeaveCueRef.current = true;
       leaveVoice();
       await loadRtcConfiguration();
-      await startMicrophone(inputDeviceId, micOn && inputMode === "voice");
+      const usedDefaultMicrophone = await startMicrophone(inputDeviceId, micOn && inputMode === "voice");
       if (isLiveKitChannel(channelId)) {
         try {
           await joinLiveKit(channelId);
@@ -1528,11 +1528,13 @@ export default function App() {
       socketRef.current?.emit("voice:join", { channelId });
       socketRef.current?.emit("screen:list:request");
       const channelName = voiceChannels.find((channel) => channel.id === channelId)?.name;
-      setNotice(`Você entrou em ${channelName}.`);
+      setNotice(usedDefaultMicrophone
+        ? `Você entrou em ${channelName}. O microfone escolhido não foi encontrado; usando o padrão do sistema.`
+        : `Você entrou em ${channelName}.`);
       void playInterfaceCue(connectToChannelSound);
     } catch (error) {
       reportClientIssue("microphone", error, { step: "join-voice" });
-      setNotice("Libere o microfone no navegador para entrar na sala de voz.");
+      setNotice(microphoneJoinError(error));
     }
   };
   joinVoiceRef.current = joinVoice;

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useMicrophone, type MicrophoneOptions } from "../src/hooks/useMicrophone.ts";
+import { microphoneJoinError, useMicrophone, type MicrophoneOptions } from "../src/hooks/useMicrophone.ts";
 import { voiceGateThreshold } from "../src/lib/voiceGate.ts";
 
 const appleMobile = vi.hoisted(() => ({ value: false }));
@@ -490,5 +490,46 @@ describe("recovering the microphone", () => {
     });
     expect(recovered).toBe(true);
     expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a saved microphone that no longer exists", () => {
+  const missing = (name: string) => Object.assign(new Error(name), { name });
+
+  it("joins with the default microphone and forgets the saved one", async () => {
+    getUserMedia.mockImplementationOnce(() => Promise.reject(missing("OverconstrainedError")));
+    const { result } = mount();
+    let usedDefault: boolean | undefined;
+    await act(async () => { usedDefault = await result.current.startMicrophone("mic-gone", true); });
+    expect(usedDefault).toBe(true);
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    expect(getUserMedia.mock.calls[1][0].audio).not.toHaveProperty("deviceId");
+    expect(setInputDeviceId).toHaveBeenCalledWith("");
+    expect(result.current.rawAudioRef.current).toBe(captures[0]);
+  });
+
+  it("does not retry when the saved microphone opened", async () => {
+    const { result } = mount();
+    let usedDefault: boolean | undefined;
+    await act(async () => { usedDefault = await result.current.startMicrophone("mic-2", true); });
+    expect(usedDefault).toBe(false);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(setInputDeviceId).not.toHaveBeenCalled();
+  });
+
+  it("does not retry a denied permission or when no device was chosen", async () => {
+    getUserMedia.mockImplementationOnce(() => Promise.reject(missing("NotAllowedError")));
+    const { result } = mount();
+    await expect(result.current.startMicrophone("mic-2", true)).rejects.toMatchObject({ name: "NotAllowedError" });
+    getUserMedia.mockImplementationOnce(() => Promise.reject(missing("NotFoundError")));
+    await expect(result.current.startMicrophone("", true)).rejects.toMatchObject({ name: "NotFoundError" });
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    expect(setInputDeviceId).not.toHaveBeenCalled();
+  });
+
+  it("explains each failure in words the member can act on", () => {
+    expect(microphoneJoinError(missing("NotFoundError"))).toMatch(/Nenhum microfone/);
+    expect(microphoneJoinError(missing("NotReadableError"))).toMatch(/em uso/);
+    expect(microphoneJoinError(missing("NotAllowedError"))).toMatch(/Libere o microfone/);
   });
 });
