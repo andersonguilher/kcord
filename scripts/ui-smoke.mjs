@@ -365,10 +365,17 @@ try {
   });
 
   await step("voice: both members join the room and hear each other", async () => {
+    // The first call asks once about donating a voice sample to SkyHub: Ana agrees, Bia declines.
+    const voiceSampleDialog = (page) => page.getByRole("dialog", { name: "Ajude o SkyHub com sua voz?" });
     await ana.getByRole("button", { name: /Café aberto/ }).first().click();
     await ana.getByRole("button", { name: "Desconectar da chamada" }).waitFor({ timeout: 10_000 });
+    await voiceSampleDialog(ana).getByRole("button", { name: "Quero ajudar" }).click();
+    await ana.locator(".voice-sample-indicator", { hasText: "Gravando amostra de voz" }).waitFor({ timeout: 10_000 });
     await bia.getByRole("button", { name: /Café aberto/ }).first().click();
     await bia.getByRole("button", { name: "Desconectar da chamada" }).waitFor({ timeout: 10_000 });
+    await voiceSampleDialog(bia).getByRole("button", { name: "Agora não" }).click();
+    await voiceSampleDialog(bia).waitFor({ state: "detached" });
+    if (await bia.locator(".voice-sample-indicator").count()) throw new Error("a member who declined is being recorded");
     // The element exists as soon as the member is listed; it only has a track once the connection delivered one.
     const hearsSomeone = () => [...document.querySelectorAll("audio")].some((audio) => (audio.srcObject?.getAudioTracks().length ?? 0) > 0);
     await ana.waitForFunction(hearsSomeone, null, { timeout: 20_000 });

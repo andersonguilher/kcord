@@ -2002,3 +2002,18 @@ html { -webkit-text-size-adjust: 100%; }
   .screen-viewer-header,
   .screen-viewer-controls { transition: none; }
 }
+
+/* Voice sample for the SkyHub project: visible whenever it is recording. */
+.voice-sample-indicator { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #2b1d1f; color: #f0b3b6; font-size: .74rem; }
+.voice-sample-indicator i { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #f23f43; animation: voice-sample-pulse 1.4s ease-in-out infinite; }
+.voice-sample-indicator span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-sample-indicator.is-error { background: #3a2a14; color: #f0c674; }
+.voice-sample-indicator.is-error i { background: #f0b232; animation: none; }
+@keyframes voice-sample-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .voice-sample-indicator i { animation: none; } }
+.voice-sample-card button { margin-top: 10px; min-height: 34px; padding: 0 14px; border: 0; border-radius: 6px; font-weight: 600; cursor: pointer; }
+.voice-sample-accept { background: #5865f2; color: #fff; }
+.voice-sample-withdraw { background: #da373c; color: #fff; }
+.voice-sample-dialog p { margin: 8px 0 12px; }
+.voice-sample-dialog footer { justify-content: flex-end; margin-top: 18px; }
+.voice-sample-dialog footer button.secondary { background: transparent; color: #dbdee1; }

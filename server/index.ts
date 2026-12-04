@@ -26,6 +26,7 @@ import { appState, defaultDatabasePath } from "./app-state.ts";
 import { createProfileStore, type UserProfile } from "./profiles.ts";
 import { createVoiceEqStore, sanitizeVoiceEq } from "./voice-eq.ts";
 import { createSoundboardRouter, createSoundboardStore, registerSoundboardHandlers } from "./soundboard.ts";
+import { createVoiceSampleRouter, createVoiceSampleStore } from "./voice-samples.ts";
 import {
   authorizeGuildImport,
   createDiscordIntegrationRouter,
@@ -105,6 +106,7 @@ for (const mapping of kafcordDiscordIdentityMappings()) {
 const profileStore = createProfileStore(state, dataDirectory);
 const voiceEqStore = createVoiceEqStore(state, dataDirectory);
 const soundboardStore = createSoundboardStore(state, join(dataDirectory, "soundboard"));
+const voiceSampleStore = createVoiceSampleStore(state, join(dataDirectory, "voice-samples"));
 const { trafficStats, recordTraffic, relayLastUpdatedAt } = createTrafficTracker(state, dataDirectory);
 
 const COMMUNITY_STATE_KEY = "community";
@@ -239,6 +241,15 @@ app.use(createSoundboardRouter({
   authorizeImport: authorizeGuildImport,
   fetchGuildSounds: fetchGuildSoundboard,
   onUpdate: (sounds) => io.to(communityRoom).emit("soundboard:update", sounds),
+}));
+
+// Voice samples donated with explicit consent to the SkyHub neural voice project.
+app.use(createVoiceSampleRouter({
+  store: voiceSampleStore,
+  identify: (request) => {
+    const identity = getDiscordSocketIdentity(request.headers.cookie);
+    return identity ? { discordUserId: identity.discordUserId, displayName: profileStore.get(identity.kafcordUserId)?.displayName || identity.displayName } : null;
+  },
 }));
 
 app.get("/api/health", (_request, response) => {

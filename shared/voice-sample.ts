@@ -1,0 +1,20 @@
+// Voice samples members donate, with explicit consent, to the SkyHub neural voice
+// project. Shared so the client stops recording where the server starts accepting.
+
+/** Speech the client collects before sending; pauses between phrases do not count. */
+export const VOICE_SAMPLE_SECONDS = 60;
+/** The longest sample the server keeps; the client always sends a little over the minimum. */
+export const VOICE_SAMPLE_MAX_SECONDS = 120;
+/** The client records at its audio context's rate; the server refuses anything above it. */
+export const VOICE_SAMPLE_MAX_RATE = 48_000;
+/** 16-bit mono at the highest rate for the longest sample, plus room for the header. */
+export const VOICE_SAMPLE_MAX_BYTES = VOICE_SAMPLE_MAX_SECONDS * VOICE_SAMPLE_MAX_RATE * 2 + 4096;
+
+export type VoiceSampleConsent = "accepted" | "declined";
+
+/** What `GET /api/voice-sample` answers for the signed-in member. */
+export type VoiceSampleStatus = {
+  consent: VoiceSampleConsent | null;
+  /** Length of the saved sample, or null while none was sent. */
+  seconds: number | null;
+};
