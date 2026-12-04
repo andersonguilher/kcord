@@ -10,6 +10,9 @@ export const VOICE_SAMPLE_MAX_RATE = 48_000;
 /** 16-bit mono at the highest rate for the longest sample, plus room for the header. */
 export const VOICE_SAMPLE_MAX_BYTES = VOICE_SAMPLE_MAX_SECONDS * VOICE_SAMPLE_MAX_RATE * 2 + 4096;
 
+/** Public page that explains the project to members. */
+export const SKYHUB_VOICE_PROJECT_URL = "https://kafly.com.br/homolog/live";
+
 export type VoiceSampleConsent = "accepted" | "declined";
 
 /** What `GET /api/voice-sample` answers for the signed-in member. */
