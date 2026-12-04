@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { crc32 } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppStateStore } from "../server/app-state.ts";
 import { createVoiceSampleStore, readWavInfo, voiceSampleFileStem } from "../server/voice-samples.ts";
@@ -109,7 +110,9 @@ describe("voice sample routes", () => {
     app.use(express.json({ limit: "32kb", inflate: false }));
     app.use(createVoiceSampleRouter({
       store,
-      identify: (request) => request.headers.cookie === "member=ana" ? { discordUserId: "100", displayName: "Ana Souza" } : null,
+      identify: (request) => request.headers.cookie === "member=ana" ? { discordUserId: "100", displayName: "Ana Souza" }
+        : request.headers.cookie === "member=owner" ? { discordUserId: "900", displayName: "Dono" } : null,
+      isOwner: (request) => request.headers.cookie === "member=owner",
     }));
     await new Promise<void>((resolve) => { server = app.listen(0, "127.0.0.1", resolve); });
     const address = server?.address();
@@ -151,5 +154,48 @@ describe("voice sample routes", () => {
     expect(response.status).toBe(400);
     const bad = await fetch(`${base}/api/voice-sample/consent`, { method: "POST", body: JSON.stringify({ accepted: "sim" }), headers: { ...ana, "Content-Type": "application/json" } });
     expect(bad.status).toBe(400);
+  });
+
+  it("lets only the owner list, play and download the samples", async () => {
+    const base = await listen();
+    const owner = { cookie: "member=owner" };
+    const body = await toBytes(encodeVoiceSampleWav([tone(60.5)], 48_000));
+    await fetch(`${base}/api/voice-sample/consent`, { method: "POST", body: JSON.stringify({ accepted: true }), headers: { ...ana, "Content-Type": "application/json" } });
+
+    expect((await fetch(`${base}/api/admin/voice-samples`)).status).toBe(401);
+    expect((await fetch(`${base}/api/admin/voice-samples`, { headers: ana })).status).toBe(403);
+    expect((await fetch(`${base}/api/admin/voice-samples/100`, { headers: ana })).status).toBe(403);
+    expect((await fetch(`${base}/api/admin/voice-samples/all.zip`, { headers: ana })).status).toBe(403);
+    // Consent given, nothing recorded yet.
+    const pending = await (await fetch(`${base}/api/admin/voice-samples`, { headers: owner })).json() as { samples: { consent: string; file: string | null }[] };
+    expect(pending.samples).toMatchObject([{ consent: "accepted", file: null }]);
+    expect((await fetch(`${base}/api/admin/voice-samples/all.zip`, { headers: owner })).status).toBe(404);
+
+    await fetch(`${base}/api/voice-sample`, { method: "PUT", body, headers: { ...ana, "Content-Type": "audio/wav" } });
+    const listed = await (await fetch(`${base}/api/admin/voice-samples`, { headers: owner })).json() as { samples: unknown[] };
+    expect(listed.samples).toMatchObject([{ discordUserId: "100", displayName: "Ana Souza", consent: "accepted", file: "Ana Souza.wav", seconds: 60.5 }]);
+
+    const single = await fetch(`${base}/api/admin/voice-samples/100`, { headers: owner });
+    expect(single.status).toBe(200);
+    expect(single.headers.get("content-disposition")).toContain("attachment");
+    expect(single.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await single.arrayBuffer())).toEqual(body);
+    expect((await fetch(`${base}/api/admin/voice-samples/..%2F..%2Fetc`, { headers: owner })).status).toBe(404);
+    expect((await fetch(`${base}/api/admin/voice-samples/555`, { headers: owner })).status).toBe(404);
+
+    const zip = await fetch(`${base}/api/admin/voice-samples/all.zip`, { headers: owner });
+    expect(zip.status).toBe(200);
+    expect(zip.headers.get("content-type")).toBe("application/zip");
+    const archive = Buffer.from(await zip.arrayBuffer());
+    // One stored entry: local header, the name, then the WAV unchanged; then the directory.
+    expect(archive.readUInt32LE(0)).toBe(0x04034b50);
+    const nameLength = archive.readUInt16LE(26);
+    expect(archive.subarray(30, 30 + nameLength).toString("utf8")).toBe("Ana Souza.wav");
+    expect(archive.readUInt32LE(14)).toBe(crc32(Buffer.from(body)));
+    expect(new Uint8Array(archive.subarray(30 + nameLength, 30 + nameLength + body.length))).toEqual(body);
+    const end = archive.subarray(archive.length - 22);
+    expect(end.readUInt32LE(0)).toBe(0x06054b50);
+    expect(end.readUInt16LE(10)).toBe(1);
+    expect(archive.readUInt32LE(end.readUInt32LE(16))).toBe(0x02014b50);
   });
 });

@@ -90,6 +90,25 @@
 .admin-client-reports small { color: #6d6f78; font-size: .6rem; }
 .admin-client-reports details summary { color: #b5bac1; font-size: .64rem; cursor: pointer; }
 .admin-client-reports pre { max-height: 260px; overflow: auto; margin: 6px 0 0; padding: 8px; border-radius: 5px; background: #111214; color: #dbdee1; font: .62rem/1.45 "Consolas", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-voice-samples > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.admin-voice-download-all { flex: none; padding: 6px 10px; border-radius: 5px; background: #5865f2; color: white; font-size: .66rem; font-weight: 700; text-decoration: none; }
+.admin-voice-download-all:hover { background: #4752c4; }
+.admin-voice-samples > p.admin-voice-summary { margin: 12px 0 0; color: #b5bac1; font-size: .68rem; }
+.admin-voice-summary b { color: #f2f3f5; }
+.admin-voice-samples ol { display: grid; gap: 8px; margin: 14px 0 12px; padding: 0; list-style: none; }
+.admin-voice-samples li { display: grid; gap: 8px; padding: 10px 12px; border-left: 3px solid #6d6f78; border-radius: 7px; background: #1e1f22; }
+.admin-voice-samples li.voice-recorded { border-left-color: #23a559; }
+.admin-voice-samples li.voice-accepted { border-left-color: #f0b232; }
+.admin-voice-samples li.voice-declined { opacity: .7; }
+.admin-voice-samples li > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.admin-voice-samples li strong { color: #f2f3f5; font-size: .76rem; }
+.admin-voice-status { color: #b5bac1; font-size: .64rem; font-style: normal; }
+.admin-voice-samples li.voice-recorded .admin-voice-status { color: #78db9b; }
+.admin-voice-samples li time { margin-left: auto; color: #949ba4; font: .62rem "Consolas", monospace; }
+.admin-voice-player { display: flex; align-items: center; gap: 10px; }
+.admin-voice-player audio { flex: 1; min-width: 0; height: 32px; }
+.admin-voice-player a { color: #00a8fc; font-size: .66rem; font-weight: 700; }
+.admin-voice-samples code { color: #dbdee1; font: .6rem "Consolas", monospace; }
 .admin-client-reports .admin-report-actions { align-items: center; gap: 5px; padding-top: 3px; border-top: 1px solid #2b2d31; }
 .admin-report-actions button { padding: 4px 7px; border: 0; border-radius: 4px; background: transparent; color: #949ba4; font-size: .58rem; cursor: pointer; }
 .admin-report-actions button:hover:not(:disabled) { background: #2b2d31; color: #f2f3f5; }

@@ -120,7 +120,8 @@ export default function App() {
     unseenClientReports,
     visibleClientReports,
     clientReportCounts,
-    clientReportAlertRef
+    clientReportAlertRef,
+    voiceSamples
   } = useAdminPanel(Boolean(authState?.canImportDiscordModel), setNotice);
   const [showAudioSettings, setShowAudioSettings] = useState(false);
   const {
@@ -2680,6 +2681,30 @@ export default function App() {
                       </div>
                     </li>)}
                   </ol>}
+                </section>
+
+                <section className="admin-breakdown admin-voice-samples">
+                  <header>
+                    <div><span>AMOSTRAS DE VOZ</span><h3>Doadas ao projeto SkyHub</h3></div>
+                    {voiceSamples.some((sample) => sample.file) && <a className="admin-voice-download-all" href="/api/admin/voice-samples/all.zip" download>Baixar todas (.zip)</a>}
+                  </header>
+                  <p className="admin-voice-summary">
+                    <b>{voiceSamples.filter((sample) => sample.file).length}</b> gravadas · <b>{voiceSamples.filter((sample) => sample.consent === "accepted" && !sample.file).length}</b> aceitaram e ainda gravando · <b>{voiceSamples.filter((sample) => sample.consent === "declined").length}</b> recusaram
+                  </p>
+                  {voiceSamples.length === 0 ? <p>Ninguém respondeu ao convite ainda.</p> : <ol>
+                    {voiceSamples.map((sample) => <li key={sample.discordUserId} className={`voice-${sample.file ? "recorded" : sample.consent}`}>
+                      <div>
+                        <strong>{sample.displayName}</strong>
+                        <em className="admin-voice-status">{sample.file ? `Gravada · ${sample.seconds?.toLocaleString("pt-BR")} s` : sample.consent === "accepted" ? "Aceitou · gravando" : "Recusou"}</em>
+                        <time>{new Date(sample.recordedAt ?? sample.decidedAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</time>
+                      </div>
+                      {sample.file && <div className="admin-voice-player">
+                        <audio controls preload="none" src={`/api/admin/voice-samples/${encodeURIComponent(sample.discordUserId)}`} aria-label={`Amostra de ${sample.displayName}`}><track kind="captions" /></audio>
+                        <a href={`/api/admin/voice-samples/${encodeURIComponent(sample.discordUserId)}`} download={sample.file}>Baixar</a>
+                      </div>}
+                    </li>)}
+                  </ol>}
+                  <p>A gravação é enviada quando o membro junta 60 s de fala em chamadas; até lá fica só no app dele. Os arquivos ficam em <code>data/voice-samples/</code> no servidor.</p>
                 </section>
 
                 <section className="admin-breakdown">

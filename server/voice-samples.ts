@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { crc32 } from "node:zlib";
 import express from "express";
 import { z } from "zod";
 import {
@@ -7,6 +8,7 @@ import {
   VOICE_SAMPLE_MAX_RATE,
   VOICE_SAMPLE_MAX_SECONDS,
   VOICE_SAMPLE_SECONDS,
+  type VoiceSampleAdminEntry,
   type VoiceSampleConsent,
   type VoiceSampleStatus,
 } from "../shared/voice-sample.ts";
@@ -102,6 +104,32 @@ export function createVoiceSampleStore(state: AppStateStore, directory: string) 
   return {
     status,
 
+    /** Every member who answered, samples first and then by name, for the owner. */
+    list(): VoiceSampleAdminEntry[] {
+      return Object.entries(records())
+        .map(([discordUserId, record]) => {
+          const file = record.file && existsSync(join(directory, record.file)) ? record.file : null;
+          return {
+            discordUserId,
+            displayName: record.displayName,
+            consent: record.consent,
+            decidedAt: record.decidedAt,
+            file,
+            seconds: file ? record.seconds ?? null : null,
+            recordedAt: file ? record.recordedAt ?? null : null,
+          };
+        })
+        .sort((a, b) => Number(Boolean(b.file)) - Number(Boolean(a.file)) || a.displayName.localeCompare(b.displayName, "pt-BR"));
+    },
+
+    /** The stored sample of one member, or null when there is none. */
+    sample(discordUserId: string): { file: string; path: string } | null {
+      const file = records()[discordUserId]?.file;
+      if (!file) return null;
+      const path = join(directory, file);
+      return existsSync(path) ? { file, path } : null;
+    },
+
     /** Saves the decision; declining also deletes a sample already sent. */
     decide(identity: VoiceSampleIdentity, consent: VoiceSampleConsent): VoiceSampleStatus {
       const all = records();
@@ -138,9 +166,76 @@ export type VoiceSampleStore = ReturnType<typeof createVoiceSampleStore>;
 type VoiceSampleRouterDependencies = {
   store: VoiceSampleStore;
   identify: (request: express.Request) => VoiceSampleIdentity | null;
+  /** Only the community owner lists and downloads the samples. */
+  isOwner: (request: express.Request) => boolean;
 };
 
-export function createVoiceSampleRouter({ store, identify }: VoiceSampleRouterDependencies) {
+/** `Content-Disposition` for a download whose name may carry accents. */
+function attachment(file: string) {
+  const ascii = file.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(file)}`;
+}
+
+/**
+ * Writes the files as an uncompressed ZIP (WAV barely compresses), one file in
+ * memory at a time. Names are flagged UTF-8 so accents survive.
+ */
+async function writeZip(response: express.Response, files: { file: string; path: string }[]) {
+  const central: Buffer[] = [];
+  let offset = 0;
+  const write = (chunk: Buffer) => new Promise<void>((resolve, reject) => {
+    offset += chunk.length;
+    if (response.write(chunk)) resolve();
+    else {
+      response.once("drain", resolve);
+      response.once("close", () => reject(new Error("download cancelado")));
+    }
+  });
+  for (const { file, path } of files) {
+    let data: Buffer;
+    try {
+      data = readFileSync(path);
+    } catch {
+      continue;
+    }
+    const name = Buffer.from(file, "utf8");
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(20, 4);
+    entry.writeUInt16LE(20, 6);
+    entry.writeUInt16LE(0x0800, 8);
+    entry.writeUInt32LE(crc, 16);
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt32LE(data.length, 24);
+    entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt32LE(offset, 42);
+    central.push(entry, name);
+    await write(Buffer.concat([local, name]));
+    await write(data);
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(central.length / 2, 8);
+  end.writeUInt16LE(central.length / 2, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  await write(directory);
+  await write(end);
+  response.end();
+}
+
+export function createVoiceSampleRouter({ store, identify, isOwner }: VoiceSampleRouterDependencies) {
   const router = express.Router();
 
   const member = (request: express.Request, response: express.Response) => {
@@ -201,6 +296,61 @@ export function createVoiceSampleRouter({ store, identify }: VoiceSampleRouterDe
     const identity = member(request, response);
     if (!identity) return;
     response.json(store.decide(identity, "declined"));
+  });
+
+  const owner = (request: express.Request, response: express.Response) => {
+    if (!identify(request)) {
+      response.status(401).json({ error: "Entre com sua conta Discord para continuar." });
+      return false;
+    }
+    if (!isOwner(request)) {
+      response.status(403).json({ error: "Somente o proprietário do KCord vê as amostras de voz." });
+      return false;
+    }
+    response.setHeader("Cache-Control", "no-store");
+    return true;
+  };
+
+  router.get("/api/admin/voice-samples", (request, response) => {
+    if (!owner(request, response)) return;
+    response.json({ samples: store.list() });
+  });
+
+  // Registered before the per-member route so "all" is never read as an ID.
+  router.get("/api/admin/voice-samples/all.zip", (request, response) => {
+    if (!owner(request, response)) return;
+    const files = store.list().flatMap((entry) => {
+      const sample = store.sample(entry.discordUserId);
+      return sample ? [sample] : [];
+    });
+    if (files.length === 0) {
+      response.status(404).json({ error: "Nenhuma amostra de voz recebida ainda." });
+      return;
+    }
+    response.setHeader("Content-Type", "application/zip");
+    response.setHeader("Content-Disposition", attachment(`amostras-de-voz-${new Date().toISOString().slice(0, 10)}.zip`));
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    writeZip(response, files).catch((error: unknown) => {
+      console.warn("Não foi possível enviar o ZIP das amostras de voz.", error);
+      response.destroy();
+    });
+  });
+
+  router.get("/api/admin/voice-samples/:discordUserId", (request, response) => {
+    if (!owner(request, response)) return;
+    const discordUserId = String(request.params.discordUserId);
+    const sample = discordIdPattern.test(discordUserId) ? store.sample(discordUserId) : null;
+    if (!sample) {
+      response.status(404).json({ error: "Amostra de voz não encontrada." });
+      return;
+    }
+    // Always an attachment; the panel's player still plays it.
+    response.setHeader("Content-Type", "audio/wav");
+    response.setHeader("Content-Disposition", attachment(sample.file));
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.sendFile(resolve(sample.path), { headers: { "Content-Type": "audio/wav" } }, (error) => {
+      if (error && !response.headersSent) response.status(404).json({ error: "Amostra de voz não encontrada." });
+    });
   });
 
   return router;

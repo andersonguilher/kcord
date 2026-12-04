@@ -250,6 +250,10 @@ app.use(createVoiceSampleRouter({
     const identity = getDiscordSocketIdentity(request.headers.cookie);
     return identity ? { discordUserId: identity.discordUserId, displayName: profileStore.get(identity.kafcordUserId)?.displayName || identity.displayName } : null;
   },
+  isOwner: (request) => {
+    const identity = getDiscordSocketIdentity(request.headers.cookie);
+    return Boolean(identity && isDiscordOwner(identity.discordUserId));
+  },
 }));
 
 app.get("/api/health", (_request, response) => {

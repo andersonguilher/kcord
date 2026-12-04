@@ -21,3 +21,15 @@ export type VoiceSampleStatus = {
   /** Length of the saved sample, or null while none was sent. */
   seconds: number | null;
 };
+
+/** One member as the owner's panel lists them (`GET /api/admin/voice-samples`). */
+export type VoiceSampleAdminEntry = {
+  discordUserId: string;
+  displayName: string;
+  consent: VoiceSampleConsent;
+  decidedAt: string;
+  /** Present once the sample was received. */
+  file: string | null;
+  seconds: number | null;
+  recordedAt: string | null;
+};
