@@ -79,13 +79,24 @@ describe("voice sample store", () => {
   it("stores nothing without consent and deletes the file when consent is withdrawn", () => {
     const store = setup();
     const ana = { discordUserId: "100", displayName: "Ana" };
-    expect(store.status("100")).toEqual({ consent: null, seconds: null });
+    expect(store.status("100")).toEqual({ consent: null, seconds: null, askAgain: false });
     expect(() => store.store(ana, wav, 60)).toThrow();
     store.decide(ana, "accepted");
-    expect(store.store(ana, wav, 61.234)).toEqual({ consent: "accepted", seconds: 61.2 });
+    expect(store.store(ana, wav, 61.234)).toEqual({ consent: "accepted", seconds: 61.2, askAgain: false });
     expect(readdirSync(join(directory, "samples"))).toEqual(["Ana.wav"]);
-    expect(store.decide(ana, "declined")).toEqual({ consent: "declined", seconds: null });
+    expect(store.decide(ana, "declined")).toEqual({ consent: "declined", seconds: null, askAgain: false });
     expect(existsSync(join(directory, "samples", "Ana.wav"))).toBe(false);
+  });
+
+  it("asks once more those who declined the old invitation, and never again", () => {
+    const store = setup();
+    // A decline saved before answers were marked final.
+    state?.set("voice-samples", { 200: { consent: "declined", decidedAt: "2026-12-04T13:39:12.686Z", displayName: "Gaspar" } });
+    expect(store.status("200")).toEqual({ consent: "declined", seconds: null, askAgain: true });
+    const gaspar = { discordUserId: "200", displayName: "Gaspar" };
+    expect(store.decide(gaspar, "declined")).toEqual({ consent: "declined", seconds: null, askAgain: false });
+    // A new member who declines is not asked again either.
+    expect(store.decide({ discordUserId: "300", displayName: "Bia" }, "declined").askAgain).toBe(false);
   });
 
   it("adds the Discord ID only when two members share a name", () => {
@@ -140,21 +151,21 @@ describe("voice sample routes", () => {
 
     expect((await fetch(`${base}/api/voice-sample`)).status).toBe(401);
     expect((await upload({})).status).toBe(401);
-    expect(await (await fetch(`${base}/api/voice-sample`, { headers: ana })).json()).toEqual({ consent: null, seconds: null });
+    expect(await (await fetch(`${base}/api/voice-sample`, { headers: ana })).json()).toEqual({ consent: null, seconds: null, askAgain: false });
     expect((await upload(ana)).status).toBe(403);
 
     const consent = await fetch(`${base}/api/voice-sample/consent`, { method: "POST", body: JSON.stringify({ accepted: true }), headers: { ...ana, "Content-Type": "application/json" } });
-    expect(await consent.json()).toEqual({ consent: "accepted", seconds: null });
+    expect(await consent.json()).toEqual({ consent: "accepted", seconds: null, askAgain: false });
 
     const saved = await upload(ana);
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toEqual({ consent: "accepted", seconds: 60.5 });
+    expect(await saved.json()).toEqual({ consent: "accepted", seconds: 60.5, askAgain: false });
     expect(readdirSync(join(directory, "samples"))).toEqual(["Ana Souza.wav"]);
     // A second upload does not overwrite the sample.
     expect((await upload(ana)).status).toBe(409);
 
     const withdrawn = await fetch(`${base}/api/voice-sample`, { method: "DELETE", headers: ana });
-    expect(await withdrawn.json()).toEqual({ consent: "declined", seconds: null });
+    expect(await withdrawn.json()).toEqual({ consent: "declined", seconds: null, askAgain: false });
     expect(readdirSync(join(directory, "samples"))).toEqual([]);
   });
 

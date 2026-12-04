@@ -23,8 +23,8 @@ const props = (speaking: boolean, voiceChannel: string | null = "cafe") => ({
   authenticated: true, voiceChannel, inAfkChannel: false, localAudioRef: stream, microphoneVersion: 1, speaking,
 });
 
-async function mount(consent: "accepted" | "declined" | null) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ consent, seconds: null }))));
+async function mount(consent: "accepted" | "declined" | null, askAgain = false) {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ consent, seconds: null, askAgain }))));
   const view = renderHook((current: ReturnType<typeof props>) => useVoiceSample(current), { initialProps: props(false) });
   // Lets the status request and the recorder setup settle.
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -66,6 +66,14 @@ describe("voice sample indicator", () => {
     expect(result.current.indicatorVisible).toBe(false);
   });
 
+  it("invites again only a member the server asks about once more", async () => {
+    expect((await mount("declined", true)).result.current.needsConsent).toBe(true);
+    cleanup();
+    expect((await mount("declined")).result.current.needsConsent).toBe(false);
+    cleanup();
+    expect((await mount(null)).result.current.needsConsent).toBe(true);
+  });
+
   it("never shows without consent", async () => {
     const { result, rerender } = await mount("declined");
     rerender(props(true));
@@ -83,7 +91,7 @@ describe("voice sample upload", () => {
     await mount("accepted");
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PUT"
       ? new Response(JSON.stringify({ error: "grande demais" }), { status: 413 })
-      : new Response(JSON.stringify({ consent: "accepted", seconds: null })));
+      : new Response(JSON.stringify({ consent: "accepted", seconds: null, askAgain: false })));
     vi.stubGlobal("fetch", fetchMock);
     const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT").length;
 
@@ -106,7 +114,7 @@ describe("voice sample upload", () => {
     await mount("accepted");
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PUT"
       ? new Response(JSON.stringify({ error: "falhou" }), { status: 500 })
-      : new Response(JSON.stringify({ consent: "accepted", seconds: null }))));
+      : new Response(JSON.stringify({ consent: "accepted", seconds: null, askAgain: false }))));
     for (let i = 0; i < 400; i += 1) speak(seconds(0.5));
     await act(async () => { await vi.advanceTimersByTimeAsync(VOICE_SAMPLE_RETRY_MS); });
     speak(seconds(0.5));

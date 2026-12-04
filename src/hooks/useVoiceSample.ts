@@ -182,7 +182,7 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
   return {
     status,
     /** Ask for consent once, the first time the member joins a voice room. */
-    needsConsent: Boolean(authenticated && status && status.consent === null && voiceChannel && !inAfkChannel),
+    needsConsent: Boolean(authenticated && status && (status.consent === null || status.askAgain) && voiceChannel && !inAfkChannel),
     recording,
     /** Show the recording indicator: while capturing, and briefly after. */
     indicatorVisible,

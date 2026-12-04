@@ -78,7 +78,8 @@ service when NAT or firewall restrictions prevent a direct connection.
 12. Voice samples for the SkyHub neural voice project are opt-in. The first time a
     Discord-signed member joins a voice room, a dialog asks for consent
     (`POST /api/voice-sample/consent`); the decision is kept by Discord user ID in
-    the database. With consent, the client records the signal peers hear (after
+    the database. Members who declined the first wording of the invitation (records
+    without `final`) are asked exactly once more; every answer since is final. With consent, the client records the signal peers hear (after
     gain, filter and gate) only while the member is heard and speaking, with a
     300 ms pre-roll, in an AudioWorklet of its own. Phrases add up in memory across
     calls until there are 60 seconds of speech, then go joined (0.25 s pauses,

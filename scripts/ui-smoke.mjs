@@ -366,7 +366,7 @@ try {
 
   await step("voice: both members join the room and hear each other", async () => {
     // The first call asks once about donating a voice sample to SkyHub: Ana agrees, Bia declines.
-    const voiceSampleDialog = (page) => page.getByRole("dialog", { name: "Ajude o SkyHub com sua voz?" });
+    const voiceSampleDialog = (page) => page.getByRole("dialog", { name: "Quer ajudar o SkyHub?" });
     await ana.getByRole("button", { name: /Café aberto/ }).first().click();
     await ana.getByRole("button", { name: "Desconectar da chamada" }).waitFor({ timeout: 10_000 });
     await voiceSampleDialog(ana).getByRole("button", { name: "Quero ajudar" }).click();
