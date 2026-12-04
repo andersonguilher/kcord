@@ -1,0 +1,155 @@
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { AppStateStore } from "../server/app-state.ts";
+import { createVoiceSampleStore, readWavInfo, voiceSampleFileStem } from "../server/voice-samples.ts";
+import { encodeVoiceSampleWav } from "../src/lib/voiceSample.ts";
+
+const toBytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
+const tone = (seconds: number, rate = 48_000) => Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => Math.sin(i / 10) * 0.5);
+
+describe("voice sample WAV", () => {
+  it("joins phrases with pauses into a WAV the server accepts", async () => {
+    const wav = await toBytes(encodeVoiceSampleWav([tone(30), tone(31)], 48_000));
+    const info = readWavInfo(wav);
+    expect(info?.sampleRate).toBe(48_000);
+    // 61 s of speech plus one 0.25 s pause.
+    expect(info?.seconds).toBeCloseTo(61.25, 5);
+  });
+
+  it("fades the phrase edges so joins do not click", async () => {
+    const wav = await toBytes(encodeVoiceSampleWav([Float32Array.from({ length: 4800 }, () => 1)], 48_000));
+    const view = new DataView(wav.buffer);
+    expect(view.getInt16(44, true)).toBe(0);
+    expect(view.getInt16(44 + 2400 * 2, true)).toBe(0x7fff);
+  });
+
+  it("refuses anything that is not complete 16-bit mono PCM", async () => {
+    const wav = await toBytes(encodeVoiceSampleWav([tone(1)], 48_000));
+    expect(readWavInfo(wav.slice(0, wav.length - 10))).toBeNull();
+    const stereo = wav.slice();
+    new DataView(stereo.buffer).setUint16(22, 2, true);
+    expect(readWavInfo(stereo)).toBeNull();
+    const tooFast = wav.slice();
+    new DataView(tooFast.buffer).setUint32(24, 96_000, true);
+    expect(readWavInfo(tooFast)).toBeNull();
+    expect(readWavInfo(new TextEncoder().encode("OggS not a wav at all, just some bytes here"))).toBeNull();
+  });
+});
+
+describe("voice sample file names", () => {
+  it("keeps the member's name but never a path", () => {
+    expect(voiceSampleFileStem("João Silva")).toBe("João Silva");
+    expect(voiceSampleFileStem("../../etc/passwd")).toBe("_.._etc_passwd");
+    expect(voiceSampleFileStem("a\\b:c*?")).toBe("a_b_c_");
+    expect(voiceSampleFileStem("  ...  ")).toBe("usuario");
+    expect(voiceSampleFileStem("x".repeat(200))).toHaveLength(60);
+  });
+});
+
+describe("voice sample store", () => {
+  let directory = "";
+  let state: AppStateStore | null = null;
+  afterEach(() => {
+    state?.close();
+    if (directory) rmSync(directory, { recursive: true, force: true });
+  });
+
+  const setup = () => {
+    directory = mkdtempSync(join(tmpdir(), "kcord-voice-sample-"));
+    state = new AppStateStore(":memory:");
+    return createVoiceSampleStore(state, join(directory, "samples"));
+  };
+  const wav = new Uint8Array([1, 2, 3]);
+
+  it("stores nothing without consent and deletes the file when consent is withdrawn", () => {
+    const store = setup();
+    const ana = { discordUserId: "100", displayName: "Ana" };
+    expect(store.status("100")).toEqual({ consent: null, seconds: null });
+    expect(() => store.store(ana, wav, 60)).toThrow();
+    store.decide(ana, "accepted");
+    expect(store.store(ana, wav, 61.234)).toEqual({ consent: "accepted", seconds: 61.2 });
+    expect(readdirSync(join(directory, "samples"))).toEqual(["Ana.wav"]);
+    expect(store.decide(ana, "declined")).toEqual({ consent: "declined", seconds: null });
+    expect(existsSync(join(directory, "samples", "Ana.wav"))).toBe(false);
+  });
+
+  it("adds the Discord ID only when two members share a name", () => {
+    const store = setup();
+    const first = { discordUserId: "100", displayName: "Ana" };
+    const second = { discordUserId: "200", displayName: "ana" };
+    store.decide(first, "accepted");
+    store.decide(second, "accepted");
+    store.store(first, wav, 60);
+    store.store(second, wav, 60);
+    expect(readdirSync(join(directory, "samples")).sort()).toEqual(["Ana.wav", "ana-200.wav"]);
+  });
+});
+
+describe("voice sample routes", () => {
+  let directory = "";
+  let state: AppStateStore | null = null;
+  let server: import("node:http").Server | undefined;
+  afterEach(async () => {
+    await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+    server = undefined;
+    state?.close();
+    if (directory) rmSync(directory, { recursive: true, force: true });
+  });
+
+  // The signed-in member is named by the test's cookie, as the real server does with sessions.
+  const listen = async () => {
+    const { default: express } = await import("express");
+    const { createVoiceSampleRouter } = await import("../server/voice-samples.ts");
+    directory = mkdtempSync(join(tmpdir(), "kcord-voice-routes-"));
+    state = new AppStateStore(":memory:");
+    const store = createVoiceSampleStore(state, join(directory, "samples"));
+    const app = express();
+    app.use(express.json({ limit: "32kb", inflate: false }));
+    app.use(createVoiceSampleRouter({
+      store,
+      identify: (request) => request.headers.cookie === "member=ana" ? { discordUserId: "100", displayName: "Ana Souza" } : null,
+    }));
+    await new Promise<void>((resolve) => { server = app.listen(0, "127.0.0.1", resolve); });
+    const address = server?.address();
+    if (!address || typeof address === "string") throw new Error("server did not start");
+    return `http://127.0.0.1:${address.port}`;
+  };
+  const ana = { cookie: "member=ana" };
+
+  it("asks for a sign-in, then consent, before taking a sample", async () => {
+    const base = await listen();
+    const body = await toBytes(encodeVoiceSampleWav([tone(60.5)], 48_000));
+    const upload = (headers: Record<string, string>) => fetch(`${base}/api/voice-sample`, { method: "PUT", body, headers: { "Content-Type": "audio/wav", ...headers } });
+
+    expect((await fetch(`${base}/api/voice-sample`)).status).toBe(401);
+    expect((await upload({})).status).toBe(401);
+    expect(await (await fetch(`${base}/api/voice-sample`, { headers: ana })).json()).toEqual({ consent: null, seconds: null });
+    expect((await upload(ana)).status).toBe(403);
+
+    const consent = await fetch(`${base}/api/voice-sample/consent`, { method: "POST", body: JSON.stringify({ accepted: true }), headers: { ...ana, "Content-Type": "application/json" } });
+    expect(await consent.json()).toEqual({ consent: "accepted", seconds: null });
+
+    const saved = await upload(ana);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ consent: "accepted", seconds: 60.5 });
+    expect(readdirSync(join(directory, "samples"))).toEqual(["Ana Souza.wav"]);
+    // A second upload does not overwrite the sample.
+    expect((await upload(ana)).status).toBe(409);
+
+    const withdrawn = await fetch(`${base}/api/voice-sample`, { method: "DELETE", headers: ana });
+    expect(await withdrawn.json()).toEqual({ consent: "declined", seconds: null });
+    expect(readdirSync(join(directory, "samples"))).toEqual([]);
+  });
+
+  it("refuses samples shorter than the minimum", async () => {
+    const base = await listen();
+    await fetch(`${base}/api/voice-sample/consent`, { method: "POST", body: JSON.stringify({ accepted: true }), headers: { ...ana, "Content-Type": "application/json" } });
+    const short = await toBytes(encodeVoiceSampleWav([tone(30)], 48_000));
+    const response = await fetch(`${base}/api/voice-sample`, { method: "PUT", body: short, headers: { ...ana, "Content-Type": "audio/wav" } });
+    expect(response.status).toBe(400);
+    const bad = await fetch(`${base}/api/voice-sample/consent`, { method: "POST", body: JSON.stringify({ accepted: "sim" }), headers: { ...ana, "Content-Type": "application/json" } });
+    expect(bad.status).toBe(400);
+  });
+});

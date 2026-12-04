@@ -17,6 +17,7 @@ import { FLAT_VOICE_EQ, RemoteAudio, VOICE_EQ_BANDS, VOICE_EQ_PRESETS } from "./
 import { useAdminPanel } from "./hooks/useAdminPanel";
 import { useAudioPreferences } from "./hooks/useAudioPreferences";
 import { useAfkNotice } from "./hooks/useAfkNotice";
+import { useVoiceSample } from "./hooks/useVoiceSample";
 import { useAudioTests } from "./hooks/useAudioTests";
 import { useCamera } from "./hooks/useCamera";
 import { useScreenShare } from "./hooks/useScreenShare";
@@ -38,6 +39,7 @@ import { voiceFilterDescription } from "./lib/voiceFilter";
 import { LOGIN_HANDOFF_KEY, defaultCommunity, discordLoginFailureMessages, forgetStoredLoginHandoff, installDesktopUpdate, loadedClientBuild, readStoredLoginHandoff, reloadForClientBuild, saveVoiceResume, storedLocalGuestProfile, updateVoiceResumeChannelId } from "./lib/session";
 import { useFittedTileWidth } from "./lib/tiles";
 import type { SoundboardPlayed, SoundboardSound } from "../shared/protocol";
+import { VOICE_SAMPLE_SECONDS } from "../shared/voice-sample";
 import type { AuthState, ChatMessage, ClientReportKind, ClientReportStatus, CommunityConfig, DirectContact, DirectMessage, DirectMessageContextMenu, DiscordMemberPreview, DiscordStatus, DiscordTemplatePreview, KcordProfile, LocalGuestProfile, LoginHandoff, Member, ScreenSenderBinding, UserContextMenu } from "./types";
 import { type FormEvent, type CSSProperties, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Socket, io } from "socket.io-client";
@@ -665,6 +667,38 @@ export default function App() {
   const screenViewerLabel = `${screenViewerCount} ${screenViewerCount === 1 ? "pessoa assistindo" : "pessoas assistindo"}`;
   const canChooseOutput = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
   const transmitting = micEnabled && !serverMuted && !serverDeafened && (inputMode === "voice" ? voiceDetected : pttPressed);
+  const voiceSample = useVoiceSample({
+    authenticated: Boolean(authState?.authenticated && !localGuestMode),
+    voiceChannel,
+    inAfkChannel: Boolean(voiceChannel && voiceChannel === community.afkChannelId),
+    localAudioRef,
+    microphoneVersion,
+    // Only speech that peers actually hear: with push-to-talk, holding the key in silence does not count.
+    speaking: transmitting && voiceDetected,
+  });
+  const [voiceSampleError, setVoiceSampleError] = useState<string | null>(null);
+  const answerVoiceSample = async (accepted: boolean) => {
+    setVoiceSampleError(null);
+    try {
+      await voiceSample.decide(accepted);
+      setNotice(accepted ? "Obrigado! Sua voz será coletada enquanto você fala nas chamadas." : "Tudo bem, sua voz não será gravada.");
+    } catch (error) {
+      setVoiceSampleError(error instanceof Error ? error.message : "Não foi possível salvar sua resposta.");
+    }
+  };
+  const withdrawVoiceSample = async () => {
+    setVoiceSampleError(null);
+    try {
+      await voiceSample.withdraw();
+      setNotice("Consentimento retirado. Sua amostra de voz foi apagada.");
+    } catch (error) {
+      setVoiceSampleError(error instanceof Error ? error.message : "Não foi possível apagar sua amostra de voz.");
+    }
+  };
+  const voiceSamplePhase = voiceSample.phase;
+  useEffect(() => {
+    if (voiceSamplePhase === "saved") setNotice("Amostra de voz enviada. Obrigado por ajudar o SkyHub!");
+  }, [setNotice, voiceSamplePhase]);
   voiceStateRef.current = {
     micEnabled: micEnabled && !serverMuted && !serverDeafened,
     deafened: deafened || serverDeafened,
@@ -2019,6 +2053,16 @@ export default function App() {
                 <button type="button" className="disconnect" title="Desconectar" aria-label="Desconectar da chamada" onClick={leaveVoice}><CallIcon kind="hangup" /></button>
               </div>
             </div>
+            {voiceSample.recording && (
+              <div className={`voice-sample-indicator ${voiceSample.phase === "error" ? "is-error" : ""}`} role="status" title="Amostra de voz para o SkyHub. Para parar e apagar, abra as configurações de áudio.">
+                <i aria-hidden="true" />
+                <span>{voiceSample.phase === "uploading"
+                  ? "Enviando amostra de voz..."
+                  : voiceSample.phase === "error"
+                    ? voiceSample.error
+                    : `Gravando amostra de voz · ${Math.min(VOICE_SAMPLE_SECONDS, Math.floor(voiceSample.collectedSeconds))}/${VOICE_SAMPLE_SECONDS} s`}</span>
+              </div>
+            )}
             <div className="sidebar-media-actions" aria-label="Ações da chamada">
               <button type="button" className={cameraStream ? "active" : ""} title={cameraStream ? "Desligar câmera" : "Ligar câmera"} onClick={() => void toggleCamera()}><CallIcon kind="camera" /></button>
               <button type="button" className={screenStream ? "active screen-stop" : ""} title={screenStream ? "Parar compartilhamento" : "Compartilhar tela"} onClick={() => void toggleScreen()}><CallIcon kind="screen" /></button>
@@ -2991,6 +3035,23 @@ export default function App() {
                 <p className="discord-voice-help">Precisa de ajuda? Confira nosso <span>guia de solução de problemas.</span></p>
               </section>
 
+              {voiceSample.status && (
+                <section className="input-mode-card voice-sample-card">
+                  <header><span>PROJETO SKYHUB</span><h3>Amostra de voz</h3><p>Até {VOICE_SAMPLE_SECONDS} segundos da sua fala nas chamadas, juntados em um arquivo para treinar a geração neural de voz do SkyHub.</p></header>
+                  <p className="discord-voice-help">{voiceSample.status.consent === "accepted"
+                    ? voiceSample.status.seconds !== null
+                      ? `Você autorizou e sua amostra (${Math.round(voiceSample.status.seconds)} s) já foi enviada.`
+                      : `Você autorizou. Gravamos só enquanto você fala: ${Math.floor(voiceSample.collectedSeconds)} de ${VOICE_SAMPLE_SECONDS} s coletados.`
+                    : voiceSample.status.consent === "declined"
+                      ? "Você não autorizou. Sua voz não é gravada."
+                      : "Você ainda não respondeu. Perguntaremos quando entrar em uma sala de voz."}</p>
+                  {voiceSample.status.consent === "accepted"
+                    ? <button type="button" className="voice-sample-withdraw" onClick={() => void withdrawVoiceSample()}>Retirar consentimento e apagar minha voz</button>
+                    : <button type="button" className="voice-sample-accept" onClick={() => void answerVoiceSample(true)}>Quero participar</button>}
+                  {voiceSampleError && <p className="audio-settings-error" role="alert">{voiceSampleError}</p>}
+                </section>
+              )}
+
               <section className="input-mode-card">
                 <header><span>TRANSMISSÃO</span><h3>Modo de entrada</h3><p>Escolha quando o microfone deve transmitir sua voz.</p></header>
                 <div className="input-mode-options">
@@ -3239,6 +3300,22 @@ export default function App() {
             <footer>
               <label><input type="checkbox" checked={hideAfkDialogNextTime} onChange={(event) => setHideAfkDialogNextTime(event.target.checked)} /> Não mostrar novamente</label>
               <button type="button" onClick={confirmAfkDialog}>Ok</button>
+            </footer>
+          </section>
+        </div>
+      )}
+      {voiceSample.needsConsent && !showAfkDialog && (
+        <div className="modal-backdrop" role="presentation">
+          <section className="afk-dialog voice-sample-dialog" role="dialog" aria-modal="true" aria-labelledby="voice-sample-title">
+            <header>
+              <h2 id="voice-sample-title">Ajude o SkyHub com sua voz?</h2>
+            </header>
+            <p>Estamos criando uma voz neural para o projeto SkyHub e precisamos de amostras de voz reais. Se você aceitar, o KCord grava só os momentos em que você fala nas chamadas, do jeito que os outros te ouvem, até somar {VOICE_SAMPLE_SECONDS} segundos.</p>
+            <p>Os trechos são juntados em um único arquivo identificado com o seu nome e enviados ao servidor do KCord, para uso apenas no SkyHub. Enquanto gravamos, um aviso aparece no painel de voz. Você pode retirar o consentimento e apagar a amostra quando quiser, nas configurações de áudio.</p>
+            {voiceSampleError && <p className="audio-settings-error" role="alert">{voiceSampleError}</p>}
+            <footer>
+              <button type="button" className="secondary" onClick={() => void answerVoiceSample(false)}>Agora não</button>
+              <button type="button" onClick={() => void answerVoiceSample(true)}>Quero ajudar</button>
             </footer>
           </section>
         </div>

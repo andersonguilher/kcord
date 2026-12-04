@@ -75,6 +75,19 @@ service when NAT or firewall restrictions prevent a direct connection.
     room. Each client plays the file itself, at its own output and effects volume,
     so effects never pass through the microphone and work with mesh and LiveKit.
     Playing an effect again restarts it, and playback stops after about 30 seconds.
+12. Voice samples for the SkyHub neural voice project are opt-in. The first time a
+    Discord-signed member joins a voice room, a dialog asks for consent
+    (`POST /api/voice-sample/consent`); the decision is kept by Discord user ID in
+    the database. With consent, the client records the signal peers hear (after
+    gain, filter and gate) only while the member is heard and speaking, with a
+    300 ms pre-roll, in an AudioWorklet of its own. Phrases add up in memory across
+    calls until there are 60 seconds of speech, then go joined (0.25 s pauses,
+    faded edges) as one 16-bit mono WAV to `PUT /api/voice-sample`. The server
+    accepts only that format, 60 to 120 seconds, once per member, and stores it as
+    `data/voice-samples/<display name>.wav` (the Discord ID is appended when two
+    members share a name). A red indicator shows in the voice panel while recording;
+    withdrawing consent in the audio settings (`DELETE /api/voice-sample`) deletes
+    the file. Phrases not yet sent are lost when the app closes.
 
 ## Security boundary
 
