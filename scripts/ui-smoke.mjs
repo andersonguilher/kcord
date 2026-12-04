@@ -605,6 +605,10 @@ try {
     await ana.getByRole("heading", { name: "Tráfego do servidor KCord" }).waitFor();
     await ana.waitForFunction(() => !document.querySelector(".admin-refresh")?.textContent?.includes("Atualizando"), null, { timeout: 10_000 });
     if (await ana.locator(".admin-stats-error").count()) throw new Error(await ana.locator(".admin-stats-error").innerText());
+    // Ana agreed to donate her voice and Bia declined, earlier in the first call.
+    const samples = ana.locator(".admin-voice-samples");
+    await samples.locator("li.voice-accepted", { hasText: "Ana" }).waitFor({ timeout: 10_000 });
+    await samples.locator("li.voice-declined", { hasText: "Bia" }).waitFor();
     await ana.locator(".admin-stats-dialog").getByRole("button", { name: "Fechar" }).click();
     await ana.getByRole("heading", { name: "Tráfego do servidor KCord" }).waitFor({ state: "detached" });
   });

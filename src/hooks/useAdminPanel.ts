@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { VoiceSampleAdminEntry } from "../../shared/voice-sample";
 import { clientReportLabels, normalizeClientReports } from "../lib/clientReports";
 import type { AdminStats, ClientReport, ClientReportKind, ClientReportStatus } from "../types";
 
@@ -23,6 +24,7 @@ export function useAdminPanel(canManage: boolean, setNotice: (text: string) => v
       return "";
     }
   });
+  const [voiceSamples, setVoiceSamples] = useState<VoiceSampleAdminEntry[]>([]);
   const clientReportAlertRef = useRef<(report: { displayName: string; kind: ClientReportKind; message: string }) => void>(() => undefined);
 
   const loadAdminStats = useCallback(async () => {
@@ -36,6 +38,8 @@ export function useAdminPanel(canManage: boolean, setNotice: (text: string) => v
       setAdminStats(result);
       const reportsResponse = await fetch("/api/admin/client-reports", { cache: "no-store" });
       if (reportsResponse.ok) setClientReports(normalizeClientReports((await reportsResponse.json() as { reports: ClientReport[] }).reports));
+      const samplesResponse = await fetch("/api/admin/voice-samples", { cache: "no-store" });
+      if (samplesResponse.ok) setVoiceSamples((await samplesResponse.json() as { samples: VoiceSampleAdminEntry[] }).samples);
     } catch (error) {
       setAdminStatsError(error instanceof Error ? error.message : "Não foi possível carregar as estatísticas.");
     } finally {
@@ -126,5 +130,6 @@ export function useAdminPanel(canManage: boolean, setNotice: (text: string) => v
     visibleClientReports,
     clientReportCounts,
     clientReportAlertRef,
+    voiceSamples,
   };
 }

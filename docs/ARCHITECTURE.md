@@ -87,7 +87,11 @@ service when NAT or firewall restrictions prevent a direct connection.
     `data/voice-samples/<display name>.wav` (the Discord ID is appended when two
     members share a name). A red indicator shows in the voice panel while recording;
     withdrawing consent in the audio settings (`DELETE /api/voice-sample`) deletes
-    the file. Phrases not yet sent are lost when the app closes.
+    the file. Phrases not yet sent are lost when the app closes. The owner panel
+    lists every decision and sample (`GET /api/admin/voice-samples`), plays and
+    downloads each one (`/api/admin/voice-samples/<discord id>`, always as an
+    attachment) and downloads them all as one uncompressed ZIP
+    (`/api/admin/voice-samples/all.zip`); these routes answer only the owner.
 
 ## Security boundary
 
