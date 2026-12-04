@@ -3,12 +3,20 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const recorder = { sampleRate: 48_000, setCapturing: vi.fn(), stop: vi.fn() };
+let speak: (phrase: Float32Array) => void = () => undefined;
+const encoded: Float32Array[][] = [];
 vi.mock("../src/lib/voiceSample.ts", () => ({
-  createVoiceSampleRecorder: vi.fn(async () => recorder),
-  encodeVoiceSampleWav: vi.fn(() => new Blob()),
+  createVoiceSampleRecorder: vi.fn(async (_stream: MediaStream, onPhrase: (phrase: Float32Array) => void) => {
+    speak = onPhrase;
+    return recorder;
+  }),
+  encodeVoiceSampleWav: vi.fn((phrases: Float32Array[]) => {
+    encoded.push([...phrases]);
+    return new Blob();
+  }),
 }));
 
-const { useVoiceSample, VOICE_SAMPLE_INDICATOR_LINGER_MS } = await import("../src/hooks/useVoiceSample.ts");
+const { useVoiceSample, VOICE_SAMPLE_INDICATOR_LINGER_MS, VOICE_SAMPLE_RETRY_MS, VOICE_SAMPLE_UPLOAD_MAX_SECONDS } = await import("../src/hooks/useVoiceSample.ts");
 
 const stream = { current: {} as MediaStream };
 const props = (speaking: boolean, voiceChannel: string | null = "cafe") => ({
@@ -63,5 +71,47 @@ describe("voice sample indicator", () => {
     rerender(props(true));
     expect(result.current.recording).toBe(false);
     expect(result.current.indicatorVisible).toBe(false);
+  });
+});
+
+describe("voice sample upload", () => {
+  const seconds = (value: number) => new Float32Array(Math.round(value * recorder.sampleRate));
+  const lengthOf = (phrases: Float32Array[]) => phrases.reduce((total, phrase) => total + phrase.length, 0) / recorder.sampleRate;
+
+  it("never lets the file grow past the limit, and waits before trying again", async () => {
+    encoded.length = 0;
+    await mount("accepted");
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PUT"
+      ? new Response(JSON.stringify({ error: "grande demais" }), { status: 413 })
+      : new Response(JSON.stringify({ consent: "accepted", seconds: null })));
+    vi.stubGlobal("fetch", fetchMock);
+    const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT").length;
+
+    // One phrase far longer than the limit: it is cut, and the upload fails.
+    await act(async () => { speak(seconds(300)); await vi.advanceTimersByTimeAsync(0); });
+    expect(puts()).toBe(1);
+    expect(lengthOf(encoded[0])).toBeLessThanOrEqual(VOICE_SAMPLE_UPLOAD_MAX_SECONDS);
+
+    // More speech right after the failure neither grows the file nor retries at once.
+    await act(async () => { speak(seconds(5)); await vi.advanceTimersByTimeAsync(0); });
+    expect(puts()).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(VOICE_SAMPLE_RETRY_MS); });
+    await act(async () => { speak(seconds(5)); await vi.advanceTimersByTimeAsync(0); });
+    expect(puts()).toBe(2);
+    expect(lengthOf(encoded[1])).toBeLessThanOrEqual(VOICE_SAMPLE_UPLOAD_MAX_SECONDS);
+  });
+
+  it("keeps pauses inside the limit when there are many short phrases", async () => {
+    encoded.length = 0;
+    await mount("accepted");
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PUT"
+      ? new Response(JSON.stringify({ error: "falhou" }), { status: 500 })
+      : new Response(JSON.stringify({ consent: "accepted", seconds: null }))));
+    for (let i = 0; i < 400; i += 1) speak(seconds(0.5));
+    await act(async () => { await vi.advanceTimersByTimeAsync(VOICE_SAMPLE_RETRY_MS); });
+    speak(seconds(0.5));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const last = encoded[encoded.length - 1];
+    expect(lengthOf(last) + (last.length - 1) * 0.25).toBeLessThanOrEqual(VOICE_SAMPLE_UPLOAD_MAX_SECONDS);
   });
 });

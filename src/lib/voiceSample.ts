@@ -2,6 +2,8 @@
 // project: only the moments they are actually heard in the call, joined into one
 // WAV. The audio is the same signal peers receive (after gain, filter and gate).
 
+import { VOICE_SAMPLE_MAX_RATE } from "../../shared/voice-sample";
+
 /** Silence placed between two joined phrases, so they do not run into each other. */
 const GAP_SECONDS = 0.25;
 /** Fade at each phrase edge, so a cut never clicks. */
@@ -82,15 +84,40 @@ export type VoiceSampleRecorder = {
  * null where the browser has no AudioWorklet.
  */
 export async function createVoiceSampleRecorder(stream: MediaStream, onPhrase: (samples: Float32Array) => void): Promise<VoiceSampleRecorder | null> {
-  const context = new AudioContext();
+  // Devices may run at 96 or 192 kHz; the server keeps at most 48 kHz, so the
+  // context is asked for that rate and the browser converts the microphone to it.
+  let context: AudioContext;
+  try {
+    context = new AudioContext({ sampleRate: VOICE_SAMPLE_MAX_RATE });
+  } catch {
+    context = new AudioContext();
+  }
+  let recorder = await attachRecorder(context, stream, onPhrase);
+  if (recorder === "retry") {
+    // This browser cannot convert the microphone between rates: record at the
+    // device's rate and bring the phrases down to 48 kHz here.
+    recorder = await attachRecorder(new AudioContext(), stream, onPhrase);
+  }
+  return recorder === "retry" ? null : recorder;
+}
+
+async function attachRecorder(context: AudioContext, stream: MediaStream, onPhrase: (samples: Float32Array) => void): Promise<VoiceSampleRecorder | null | "retry"> {
   if (!context.audioWorklet) {
     void context.close();
     return null;
   }
+  const sampleRate = Math.min(context.sampleRate, VOICE_SAMPLE_MAX_RATE);
   const moduleUrl = URL.createObjectURL(new Blob([voiceSampleWorkletSource], { type: "text/javascript" }));
   try {
     await context.audioWorklet.addModule(moduleUrl);
-    const source = context.createMediaStreamSource(stream);
+    let source: MediaStreamAudioSourceNode;
+    try {
+      source = context.createMediaStreamSource(stream);
+    } catch (error) {
+      if (context.sampleRate !== VOICE_SAMPLE_MAX_RATE) throw error;
+      void context.close();
+      return "retry";
+    }
     const node = new AudioWorkletNode(context, "kcord-voice-sample", {
       numberOfInputs: 1,
       numberOfOutputs: 1,
@@ -111,14 +138,14 @@ export async function createVoiceSampleRecorder(stream: MediaStream, onPhrase: (
       if (event.data.start) phrase = [];
       if (event.data.samples) phrase.push(event.data.samples);
       if (event.data.end) {
-        const joined = joinSamples(phrase);
+        const joined = downsampleVoice(joinSamples(phrase), context.sampleRate, sampleRate);
         phrase = [];
         if (joined.length > 0) onPhrase(joined);
       }
     };
     let capturing = false;
     return {
-      sampleRate: context.sampleRate,
+      sampleRate,
       setCapturing: (next) => {
         if (next === capturing) return;
         capturing = next;
@@ -143,6 +170,24 @@ export async function createVoiceSampleRecorder(stream: MediaStream, onPhrase: (
   } finally {
     URL.revokeObjectURL(moduleUrl);
   }
+}
+
+/**
+ * Brings `samples` from rate `from` down to `to`, averaging the input each output
+ * sample covers (which also removes what the lower rate cannot carry). Never raises the rate.
+ */
+export function downsampleVoice(samples: Float32Array, from: number, to: number): Float32Array {
+  if (from <= to) return samples;
+  const ratio = from / to;
+  const output = new Float32Array(Math.floor(samples.length / ratio));
+  for (let i = 0; i < output.length; i += 1) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    for (let j = start; j < end; j += 1) sum += samples[j];
+    output[i] = end > start ? sum / (end - start) : 0;
+  }
+  return output;
 }
 
 function joinSamples(parts: Float32Array[]) {

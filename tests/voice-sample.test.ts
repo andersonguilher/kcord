@@ -5,7 +5,7 @@ import { crc32 } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppStateStore } from "../server/app-state.ts";
 import { createVoiceSampleStore, readWavInfo, voiceSampleFileStem } from "../server/voice-samples.ts";
-import { encodeVoiceSampleWav } from "../src/lib/voiceSample.ts";
+import { downsampleVoice, encodeVoiceSampleWav } from "../src/lib/voiceSample.ts";
 
 const toBytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 const tone = (seconds: number, rate = 48_000) => Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => Math.sin(i / 10) * 0.5);
@@ -36,6 +36,18 @@ describe("voice sample WAV", () => {
     new DataView(tooFast.buffer).setUint32(24, 96_000, true);
     expect(readWavInfo(tooFast)).toBeNull();
     expect(readWavInfo(new TextEncoder().encode("OggS not a wav at all, just some bytes here"))).toBeNull();
+  });
+});
+
+describe("voice sample rate", () => {
+  it("brings a 192 kHz microphone down to the 48 kHz the server accepts", () => {
+    const high = tone(2, 192_000);
+    const low = downsampleVoice(high, 192_000, 48_000);
+    expect(low.length).toBe(96_000);
+    // Each output sample is the average of the four it replaces.
+    expect(low[10]).toBeCloseTo((high[40] + high[41] + high[42] + high[43]) / 4, 6);
+    expect(downsampleVoice(tone(1, 44_100), 44_100, 48_000).length).toBe(44_100);
+    expect(downsampleVoice(tone(1, 88_200), 88_200, 48_000).length).toBe(48_000);
   });
 });
 
@@ -197,5 +209,6 @@ describe("voice sample routes", () => {
     expect(end.readUInt32LE(0)).toBe(0x06054b50);
     expect(end.readUInt16LE(10)).toBe(1);
     expect(archive.readUInt32LE(end.readUInt32LE(16))).toBe(0x02014b50);
-  });
+    // Builds and moves a real minute of audio several times.
+  }, 20_000);
 });
