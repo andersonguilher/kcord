@@ -3330,13 +3330,13 @@ export default function App() {
         <div className="modal-backdrop" role="presentation">
           <section className="afk-dialog voice-sample-dialog" role="dialog" aria-modal="true" aria-labelledby="voice-sample-title">
             <header>
-              <h2 id="voice-sample-title">Ajude o SkyHub com sua voz?</h2>
+              <h2 id="voice-sample-title">Quer ajudar o SkyHub?</h2>
             </header>
-            <p>Estamos criando uma voz neural para o projeto <a href={SKYHUB_VOICE_PROJECT_URL} target="_blank" rel="noopener noreferrer">SkyHub</a> e precisamos de amostras de voz reais. Se você aceitar, o KCord grava só os momentos em que você fala nas chamadas, do jeito que os outros te ouvem, até somar {VOICE_SAMPLE_SECONDS} segundos.</p>
-            <p>Os trechos são juntados em um único arquivo identificado com o seu nome e enviados ao servidor do KCord, para uso apenas no SkyHub. Enquanto gravamos, um aviso aparece no painel de voz. Você pode retirar o consentimento e apagar a amostra quando quiser, nas configurações de áudio.</p>
+            {voiceSample.status?.askAgain && <p>Vimos que você optou por não participar. Só confirmando, caso tenha sido sem querer.</p>}
+            <p>Estamos treinando as vozes do <a href={SKYHUB_VOICE_PROJECT_URL} target="_blank" rel="noopener noreferrer">SkyHub</a>, projeto parecido com o <strong>SayIntentions</strong>. Não é um clone da sua voz: usamos {VOICE_SAMPLE_SECONDS}s da sua fala como treino. Dá para desistir quando quiser.</p>
             {voiceSampleError && <p className="audio-settings-error" role="alert">{voiceSampleError}</p>}
             <footer>
-              <button type="button" className="secondary" onClick={() => void answerVoiceSample(false)}>Agora não</button>
+              <button type="button" className="secondary" onClick={() => void answerVoiceSample(false)}>{voiceSample.status?.askAgain ? "Continuar sem participar" : "Agora não"}</button>
               <button type="button" onClick={() => void answerVoiceSample(true)}>Quero ajudar</button>
             </footer>
           </section>

@@ -21,6 +21,16 @@ type VoiceSampleOptions = {
  */
 export const VOICE_SAMPLE_INDICATOR_LINGER_MS = 3000;
 
+/**
+ * The most the WAV holds, pauses included: well under the server's limit, so a
+ * long phrase or a failed upload can never make the file grow without end.
+ */
+export const VOICE_SAMPLE_UPLOAD_MAX_SECONDS = 90;
+/** After a failed upload, the next try waits at least this long. */
+export const VOICE_SAMPLE_RETRY_MS = 60_000;
+/** Pause the WAV encoder puts between phrases (see `encodeVoiceSampleWav`). */
+const PHRASE_GAP_SECONDS = 0.25;
+
 export type VoiceSamplePhase = "idle" | "recording" | "uploading" | "saved" | "error";
 
 /**
@@ -40,6 +50,7 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
   const sampleRateRef = useRef(0);
   const recorderRef = useRef<VoiceSampleRecorder | null>(null);
   const uploadingRef = useRef(false);
+  const failedAtRef = useRef(0);
   const speakingRef = useRef(speaking);
   speakingRef.current = speaking;
 
@@ -74,9 +85,11 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
       if (!response.ok || !result) throw new Error(result?.error || "Não foi possível enviar a amostra de voz.");
       setStatus(result);
       resetCollection();
+      failedAtRef.current = 0;
       setPhase("saved");
     } catch (uploadError) {
-      // The phrases stay in memory; the next phrase spoken retries the upload.
+      failedAtRef.current = Date.now();
+      // The phrases stay in memory; a phrase spoken a minute later retries the upload.
       setError(uploadError instanceof Error ? uploadError.message : "Não foi possível enviar a amostra de voz.");
       setPhase("error");
     } finally {
@@ -93,10 +106,14 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
     if (!recording || !stream) return;
     let cancelled = false;
     void createVoiceSampleRecorder(stream, (phrase) => {
-      phrasesRef.current.push(phrase);
-      const seconds = phrasesRef.current.reduce((total, part) => total + part.length, 0) / sampleRateRef.current;
+      const rate = sampleRateRef.current;
+      const speech = () => phrasesRef.current.reduce((total, part) => total + part.length, 0) / rate;
+      // Room left in the file once this phrase's pause is counted; anything past it is dropped.
+      const room = Math.floor((VOICE_SAMPLE_UPLOAD_MAX_SECONDS - speech() - phrasesRef.current.length * PHRASE_GAP_SECONDS) * rate);
+      if (room > 0) phrasesRef.current.push(phrase.length > room ? phrase.slice(0, room) : phrase);
+      const seconds = speech();
       setCollectedSeconds(seconds);
-      if (seconds >= VOICE_SAMPLE_SECONDS) void upload();
+      if (seconds >= VOICE_SAMPLE_SECONDS && Date.now() - failedAtRef.current >= VOICE_SAMPLE_RETRY_MS) void upload();
     }).then((recorder) => {
       if (!recorder) return;
       if (cancelled) {
@@ -165,7 +182,7 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
   return {
     status,
     /** Ask for consent once, the first time the member joins a voice room. */
-    needsConsent: Boolean(authenticated && status && status.consent === null && voiceChannel && !inAfkChannel),
+    needsConsent: Boolean(authenticated && status && (status.consent === null || status.askAgain) && voiceChannel && !inAfkChannel),
     recording,
     /** Show the recording indicator: while capturing, and briefly after. */
     indicatorVisible,

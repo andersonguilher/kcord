@@ -5,7 +5,7 @@ import { crc32 } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppStateStore } from "../server/app-state.ts";
 import { createVoiceSampleStore, readWavInfo, voiceSampleFileStem } from "../server/voice-samples.ts";
-import { encodeVoiceSampleWav } from "../src/lib/voiceSample.ts";
+import { downsampleVoice, encodeVoiceSampleWav } from "../src/lib/voiceSample.ts";
 
 const toBytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 const tone = (seconds: number, rate = 48_000) => Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => Math.sin(i / 10) * 0.5);
@@ -39,6 +39,18 @@ describe("voice sample WAV", () => {
   });
 });
 
+describe("voice sample rate", () => {
+  it("brings a 192 kHz microphone down to the 48 kHz the server accepts", () => {
+    const high = tone(2, 192_000);
+    const low = downsampleVoice(high, 192_000, 48_000);
+    expect(low.length).toBe(96_000);
+    // Each output sample is the average of the four it replaces.
+    expect(low[10]).toBeCloseTo((high[40] + high[41] + high[42] + high[43]) / 4, 6);
+    expect(downsampleVoice(tone(1, 44_100), 44_100, 48_000).length).toBe(44_100);
+    expect(downsampleVoice(tone(1, 88_200), 88_200, 48_000).length).toBe(48_000);
+  });
+});
+
 describe("voice sample file names", () => {
   it("keeps the member's name but never a path", () => {
     expect(voiceSampleFileStem("João Silva")).toBe("João Silva");
@@ -67,13 +79,24 @@ describe("voice sample store", () => {
   it("stores nothing without consent and deletes the file when consent is withdrawn", () => {
     const store = setup();
     const ana = { discordUserId: "100", displayName: "Ana" };
-    expect(store.status("100")).toEqual({ consent: null, seconds: null });
+    expect(store.status("100")).toEqual({ consent: null, seconds: null, askAgain: false });
     expect(() => store.store(ana, wav, 60)).toThrow();
     store.decide(ana, "accepted");
-    expect(store.store(ana, wav, 61.234)).toEqual({ consent: "accepted", seconds: 61.2 });
+    expect(store.store(ana, wav, 61.234)).toEqual({ consent: "accepted", seconds: 61.2, askAgain: false });
     expect(readdirSync(join(directory, "samples"))).toEqual(["Ana.wav"]);
-    expect(store.decide(ana, "declined")).toEqual({ consent: "declined", seconds: null });
+    expect(store.decide(ana, "declined")).toEqual({ consent: "declined", seconds: null, askAgain: false });
     expect(existsSync(join(directory, "samples", "Ana.wav"))).toBe(false);
+  });
+
+  it("asks once more those who declined the old invitation, and never again", () => {
+    const store = setup();
+    // A decline saved before answers were marked final.
+    state?.set("voice-samples", { 200: { consent: "declined", decidedAt: "2026-12-04T13:39:12.686Z", displayName: "Gaspar" } });
+    expect(store.status("200")).toEqual({ consent: "declined", seconds: null, askAgain: true });
+    const gaspar = { discordUserId: "200", displayName: "Gaspar" };
+    expect(store.decide(gaspar, "declined")).toEqual({ consent: "declined", seconds: null, askAgain: false });
+    // A new member who declines is not asked again either.
+    expect(store.decide({ discordUserId: "300", displayName: "Bia" }, "declined").askAgain).toBe(false);
   });
 
   it("adds the Discord ID only when two members share a name", () => {
@@ -128,21 +151,21 @@ describe("voice sample routes", () => {
 
     expect((await fetch(`${base}/api/voice-sample`)).status).toBe(401);
     expect((await upload({})).status).toBe(401);
-    expect(await (await fetch(`${base}/api/voice-sample`, { headers: ana })).json()).toEqual({ consent: null, seconds: null });
+    expect(await (await fetch(`${base}/api/voice-sample`, { headers: ana })).json()).toEqual({ consent: null, seconds: null, askAgain: false });
     expect((await upload(ana)).status).toBe(403);
 
     const consent = await fetch(`${base}/api/voice-sample/consent`, { method: "POST", body: JSON.stringify({ accepted: true }), headers: { ...ana, "Content-Type": "application/json" } });
-    expect(await consent.json()).toEqual({ consent: "accepted", seconds: null });
+    expect(await consent.json()).toEqual({ consent: "accepted", seconds: null, askAgain: false });
 
     const saved = await upload(ana);
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toEqual({ consent: "accepted", seconds: 60.5 });
+    expect(await saved.json()).toEqual({ consent: "accepted", seconds: 60.5, askAgain: false });
     expect(readdirSync(join(directory, "samples"))).toEqual(["Ana Souza.wav"]);
     // A second upload does not overwrite the sample.
     expect((await upload(ana)).status).toBe(409);
 
     const withdrawn = await fetch(`${base}/api/voice-sample`, { method: "DELETE", headers: ana });
-    expect(await withdrawn.json()).toEqual({ consent: "declined", seconds: null });
+    expect(await withdrawn.json()).toEqual({ consent: "declined", seconds: null, askAgain: false });
     expect(readdirSync(join(directory, "samples"))).toEqual([]);
   });
 
@@ -197,5 +220,6 @@ describe("voice sample routes", () => {
     expect(end.readUInt32LE(0)).toBe(0x06054b50);
     expect(end.readUInt16LE(10)).toBe(1);
     expect(archive.readUInt32LE(end.readUInt32LE(16))).toBe(0x02014b50);
-  });
+    // Builds and moves a real minute of audio several times.
+  }, 20_000);
 });

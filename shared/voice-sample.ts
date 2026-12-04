@@ -20,6 +20,8 @@ export type VoiceSampleStatus = {
   consent: VoiceSampleConsent | null;
   /** Length of the saved sample, or null while none was sent. */
   seconds: number | null;
+  /** Declined before the invitation was reworded: asked once more, never again. */
+  askAgain: boolean;
 };
 
 /** One member as the owner's panel lists them (`GET /api/admin/voice-samples`). */

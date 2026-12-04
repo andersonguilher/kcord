@@ -20,6 +20,11 @@ const STATE_KEY = "voice-samples";
 type VoiceSampleRecord = {
   consent: VoiceSampleConsent;
   decidedAt: string;
+  /**
+   * Set on every answer given since the invitation was reworded. A decline
+   * without it came from the old dialog and is asked about once more.
+   */
+  final?: boolean;
   displayName: string;
   file?: string;
   seconds?: number;
@@ -98,7 +103,11 @@ export function createVoiceSampleStore(state: AppStateStore, directory: string) 
 
   const status = (discordUserId: string): VoiceSampleStatus => {
     const record = records()[discordUserId];
-    return { consent: record?.consent ?? null, seconds: record?.file ? record.seconds ?? null : null };
+    return {
+      consent: record?.consent ?? null,
+      seconds: record?.file ? record.seconds ?? null : null,
+      askAgain: record?.consent === "declined" && !record.final,
+    };
   };
 
   return {
@@ -136,8 +145,8 @@ export function createVoiceSampleStore(state: AppStateStore, directory: string) 
       const previous = all[identity.discordUserId];
       if (consent === "declined") removeFile(previous?.file);
       all[identity.discordUserId] = consent === "declined"
-        ? { consent, decidedAt: new Date().toISOString(), displayName: identity.displayName }
-        : { ...previous, consent, decidedAt: new Date().toISOString(), displayName: identity.displayName };
+        ? { consent, decidedAt: new Date().toISOString(), final: true, displayName: identity.displayName }
+        : { ...previous, consent, decidedAt: new Date().toISOString(), final: true, displayName: identity.displayName };
       save(all);
       return status(identity.discordUserId);
     },
