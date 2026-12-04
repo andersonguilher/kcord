@@ -370,7 +370,7 @@ try {
     await ana.getByRole("button", { name: /Café aberto/ }).first().click();
     await ana.getByRole("button", { name: "Desconectar da chamada" }).waitFor({ timeout: 10_000 });
     await voiceSampleDialog(ana).getByRole("button", { name: "Quero ajudar" }).click();
-    await ana.locator(".voice-sample-indicator", { hasText: "Gravando amostra de voz" }).waitFor({ timeout: 10_000 });
+    await voiceSampleDialog(ana).waitFor({ state: "detached" });
     await bia.getByRole("button", { name: /Café aberto/ }).first().click();
     await bia.getByRole("button", { name: "Desconectar da chamada" }).waitFor({ timeout: 10_000 });
     await voiceSampleDialog(bia).getByRole("button", { name: "Agora não" }).click();

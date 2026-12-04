@@ -15,6 +15,12 @@ type VoiceSampleOptions = {
   speaking: boolean;
 };
 
+/**
+ * How long the indicator stays after the member stops speaking, so it does not
+ * blink between words and its link can be clicked.
+ */
+export const VOICE_SAMPLE_INDICATOR_LINGER_MS = 3000;
+
 export type VoiceSamplePhase = "idle" | "recording" | "uploading" | "saved" | "error";
 
 /**
@@ -28,6 +34,8 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
   const [collectedSeconds, setCollectedSeconds] = useState(0);
   const [phase, setPhase] = useState<VoiceSamplePhase>("idle");
   const [error, setError] = useState<string | null>(null);
+  /** A recorder is attached to the current capture. */
+  const [recorderReady, setRecorderReady] = useState(false);
   const phrasesRef = useRef<Float32Array[]>([]);
   const sampleRateRef = useRef(0);
   const recorderRef = useRef<VoiceSampleRecorder | null>(null);
@@ -100,12 +108,14 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
       sampleRateRef.current = recorder.sampleRate;
       recorderRef.current = recorder;
       recorder.setCapturing(speakingRef.current);
+      setRecorderReady(true);
       setPhase((current) => current === "error" ? current : "recording");
     });
     return () => {
       cancelled = true;
       recorderRef.current?.stop();
       recorderRef.current = null;
+      setRecorderReady(false);
       setPhase((current) => current === "recording" ? "idle" : current);
     };
   }, [localAudioRef, microphoneVersion, recording, resetCollection, upload]);
@@ -113,6 +123,22 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
   useEffect(() => {
     recorderRef.current?.setCapturing(speaking);
   }, [speaking]);
+
+  // Audio is being kept right now: the member is heard, speaking and still owes a sample.
+  const capturing = recorderReady && recording && speaking;
+  const [indicatorVisible, setIndicatorVisible] = useState(false);
+  useEffect(() => {
+    if (capturing) {
+      setIndicatorVisible(true);
+      return;
+    }
+    if (!recording) {
+      setIndicatorVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setIndicatorVisible(false), VOICE_SAMPLE_INDICATOR_LINGER_MS);
+    return () => window.clearTimeout(timer);
+  }, [capturing, recording]);
 
   const decide = useCallback(async (accepted: boolean) => {
     const response = await fetch("/api/voice-sample/consent", {
@@ -141,6 +167,8 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
     /** Ask for consent once, the first time the member joins a voice room. */
     needsConsent: Boolean(authenticated && status && status.consent === null && voiceChannel && !inAfkChannel),
     recording,
+    /** Show the recording indicator: while capturing, and briefly after. */
+    indicatorVisible,
     collectedSeconds,
     phase,
     error,

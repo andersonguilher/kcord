@@ -39,7 +39,7 @@ import { voiceFilterDescription } from "./lib/voiceFilter";
 import { LOGIN_HANDOFF_KEY, defaultCommunity, discordLoginFailureMessages, forgetStoredLoginHandoff, installDesktopUpdate, loadedClientBuild, readStoredLoginHandoff, reloadForClientBuild, saveVoiceResume, storedLocalGuestProfile, updateVoiceResumeChannelId } from "./lib/session";
 import { useFittedTileWidth } from "./lib/tiles";
 import type { SoundboardPlayed, SoundboardSound } from "../shared/protocol";
-import { VOICE_SAMPLE_SECONDS } from "../shared/voice-sample";
+import { SKYHUB_VOICE_PROJECT_URL, VOICE_SAMPLE_SECONDS } from "../shared/voice-sample";
 import type { AuthState, ChatMessage, ClientReportKind, ClientReportStatus, CommunityConfig, DirectContact, DirectMessage, DirectMessageContextMenu, DiscordMemberPreview, DiscordStatus, DiscordTemplatePreview, KcordProfile, LocalGuestProfile, LoginHandoff, Member, ScreenSenderBinding, UserContextMenu } from "./types";
 import { type FormEvent, type CSSProperties, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Socket, io } from "socket.io-client";
@@ -2053,14 +2053,11 @@ export default function App() {
                 <button type="button" className="disconnect" title="Desconectar" aria-label="Desconectar da chamada" onClick={leaveVoice}><CallIcon kind="hangup" /></button>
               </div>
             </div>
-            {voiceSample.recording && (
-              <div className={`voice-sample-indicator ${voiceSample.phase === "error" ? "is-error" : ""}`} role="status" title="Amostra de voz para o SkyHub. Para parar e apagar, abra as configurações de áudio.">
+            {voiceSample.indicatorVisible && (
+              <div className="voice-sample-indicator" role="status" title="Amostra de voz para o SkyHub. Para parar e apagar, abra as configurações de áudio.">
                 <i aria-hidden="true" />
-                <span>{voiceSample.phase === "uploading"
-                  ? "Enviando amostra de voz..."
-                  : voiceSample.phase === "error"
-                    ? voiceSample.error
-                    : `Gravando amostra de voz · ${Math.min(VOICE_SAMPLE_SECONDS, Math.floor(voiceSample.collectedSeconds))}/${VOICE_SAMPLE_SECONDS} s`}</span>
+                <span>Gravando amostra de voz · {Math.min(VOICE_SAMPLE_SECONDS, Math.floor(voiceSample.collectedSeconds))}/{VOICE_SAMPLE_SECONDS} s</span>
+                <a href={SKYHUB_VOICE_PROJECT_URL} target="_blank" rel="noopener noreferrer">Saiba mais</a>
               </div>
             )}
             <div className="sidebar-media-actions" aria-label="Ações da chamada">
@@ -3048,7 +3045,7 @@ export default function App() {
                   {voiceSample.status.consent === "accepted"
                     ? <button type="button" className="voice-sample-withdraw" onClick={() => void withdrawVoiceSample()}>Retirar consentimento e apagar minha voz</button>
                     : <button type="button" className="voice-sample-accept" onClick={() => void answerVoiceSample(true)}>Quero participar</button>}
-                  {voiceSampleError && <p className="audio-settings-error" role="alert">{voiceSampleError}</p>}
+                  {(voiceSampleError || (voiceSample.phase === "error" && voiceSample.error)) && <p className="audio-settings-error" role="alert">{voiceSampleError || voiceSample.error}</p>}
                 </section>
               )}
 
@@ -3310,7 +3307,7 @@ export default function App() {
             <header>
               <h2 id="voice-sample-title">Ajude o SkyHub com sua voz?</h2>
             </header>
-            <p>Estamos criando uma voz neural para o projeto SkyHub e precisamos de amostras de voz reais. Se você aceitar, o KCord grava só os momentos em que você fala nas chamadas, do jeito que os outros te ouvem, até somar {VOICE_SAMPLE_SECONDS} segundos.</p>
+            <p>Estamos criando uma voz neural para o projeto <a href={SKYHUB_VOICE_PROJECT_URL} target="_blank" rel="noopener noreferrer">SkyHub</a> e precisamos de amostras de voz reais. Se você aceitar, o KCord grava só os momentos em que você fala nas chamadas, do jeito que os outros te ouvem, até somar {VOICE_SAMPLE_SECONDS} segundos.</p>
             <p>Os trechos são juntados em um único arquivo identificado com o seu nome e enviados ao servidor do KCord, para uso apenas no SkyHub. Enquanto gravamos, um aviso aparece no painel de voz. Você pode retirar o consentimento e apagar a amostra quando quiser, nas configurações de áudio.</p>
             {voiceSampleError && <p className="audio-settings-error" role="alert">{voiceSampleError}</p>}
             <footer>
