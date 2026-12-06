@@ -32,6 +32,7 @@ jobs:
           npm run test:session-afk
           npm run test:voice-eq
           npm run test:state-migration
+          npm run test:shutdown
       - name: Real-time smoke test
         env:
           KAFCORD_CHAT_DATABASE_PATH: ${{ runner.temp }}/ci-chat.sqlite

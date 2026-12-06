@@ -32,6 +32,27 @@ by UID/GID `1000:1000`. Back up both directories before changing ownership or
 switching from PM2. Keep the previous release and PM2 definition available until
 the public health and smoke checks pass.
 
+## Discontinuing the service (reversible)
+
+`KAFCORD_SHUTDOWN=1` turns the server into a farewell-only server: the client is still
+served and shows the closing message, while accounts, the API, files, downloads and
+real-time connections are refused (`410`, or `service_discontinued` on Socket.IO).
+`/api/health` keeps answering, with `discontinued: true`. Nothing is deleted: the
+database, uploads and backups stay as they were.
+
+```bash
+# On: add KAFCORD_SHUTDOWN=1 to the shared .env, then recreate the container
+# (a plain restart does not reread the env file).
+docker compose -f deploy/compose.production.yml up -d --force-recreate
+
+# Off (bring the project back): remove the line, or set it to 0, and recreate again.
+docker compose -f deploy/compose.production.yml up -d --force-recreate
+```
+
+No new image is needed to switch either way. Verify with `npm run test:shutdown`.
+To close for good, also stop the nightly backup and decide what happens to
+`shared/data` and `shared/uploads`: the flag does not remove any user data.
+
 ## Nightly backup
 
 `deploy/backup/` copies the database (with SQLite's backup API, then an integrity

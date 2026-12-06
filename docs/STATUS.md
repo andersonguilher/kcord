@@ -27,6 +27,14 @@ Run before every change (`docs/WORKFLOW.md` has the full command list):
 - GitHub Actions runs these on every pull request and push to `main`. `verify` and
   `ui` are required to merge; `ui-livekit` is optional because it fails now and then.
 
+## Service closing (2026-12-06)
+
+The project is being closed. Branch `feat/service-shutdown` adds a reversible
+discontinued-service mode (`KAFCORD_SHUTDOWN=1`): the server refuses accounts, API,
+files and real-time connections and the client shows a farewell message. It is not
+merged or deployed yet; removing the flag brings the service back. See
+`docs/ARCHITECTURE.md` and `deploy/README.md`.
+
 ## Recent changes (2026-11-29)
 
 - Voice filter that removes non-voice sounds, and a voice activity mode that really

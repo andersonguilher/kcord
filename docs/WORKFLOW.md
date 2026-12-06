@@ -39,6 +39,11 @@ Treat code, manifests, configuration, and CI as the source of truth once present
 - `npm run test:state-migration`: boot a real server on the JSON files an older release left
   behind and check that every store reaches the database, that new changes are saved there,
   and that on restart the database wins over tampered or corrupt old files. Uses port 3313.
+- `npm run test:shutdown`: start an isolated server with `KAFCORD_SHUTDOWN=1` and check
+  that accounts, API, files and real-time connections are refused while the client and
+  `/api/health` stay up, then that it returns to normal once the flag is removed.
+  Uses port 3314. In development, `KAFCORD_SHUTDOWN=1 npm run dev` shows the closing
+  screen, and `http://localhost:5173/?shutdown=preview` shows it without the server flag.
 - `npm run test:voice-eq`: start an isolated server and check that only the owner
   changes the community voice equalizer, that values are validated and clamped,
   and that the setting reaches everyone and is saved. Uses port 3312.
