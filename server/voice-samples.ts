@@ -15,6 +15,7 @@ import {
 import type { AppStateStore } from "./app-state.ts";
 
 const STATE_KEY = "voice-samples";
+const REFUSALS_FORGOTTEN_KEY = "voice-samples-refusals-forgotten";
 
 /** One member's decision and sample, keyed by the immutable Discord user ID. */
 type VoiceSampleRecord = {
@@ -112,6 +113,26 @@ export function createVoiceSampleStore(state: AppStateStore, directory: string) 
 
   return {
     status,
+
+    /**
+     * Once: forgets the refusals given to the old invitation, so every member is
+     * asked again with the terms. Samples and acceptances are kept. Returns how many
+     * refusals were forgotten.
+     */
+    forgetRefusals(): number {
+      if (state.get<boolean>(REFUSALS_FORGOTTEN_KEY)) return 0;
+      const all = records();
+      let forgotten = 0;
+      for (const [id, record] of Object.entries(all)) {
+        if (record.consent !== "declined") continue;
+        removeFile(record.file);
+        delete all[id];
+        forgotten += 1;
+      }
+      save(all);
+      state.set(REFUSALS_FORGOTTEN_KEY, true);
+      return forgotten;
+    },
 
     /** Every member who answered, samples first and then by name, for the owner. */
     list(): VoiceSampleAdminEntry[] {

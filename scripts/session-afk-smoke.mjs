@@ -54,7 +54,15 @@ const wait = (socket, event, ms = 4000) => new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(new Error(`timeout waiting ${event}`)), ms);
   socket.once(event, (payload) => { clearTimeout(t); resolve(payload); });
 });
+// Members must accept the terms (and the voice sample they include) before joining.
+const acceptTerms = async (sessionId) => {
+  const headers = { "Content-Type": "application/json", cookie: `kafcord_session=${sign(sessionId)}` };
+  await fetch(`${url}/api/voice-sample/consent`, { method: "POST", headers, body: JSON.stringify({ accepted: true }) });
+  const response = await fetch(`${url}/api/terms/accept`, { method: "POST", headers, body: JSON.stringify({ version: 1 }) });
+  if (!response.ok) throw new Error(`could not accept the terms: ${response.status}`);
+};
 const client = async (sessionId) => {
+  await acceptTerms(sessionId);
   const socket = io(url, { transports: ["websocket"], forceNew: true, reconnection: false, extraHeaders: { cookie: `kafcord_session=${sign(sessionId)}` } });
   await wait(socket, "connect");
   const ready = wait(socket, "session:ready");

@@ -4,6 +4,8 @@ import { fallbackRtcConfiguration, tuneOutgoingMedia, withVideoStartBitrate } fr
 import type { RemoteTrackKind, RtcConfigResponse, ScreenPreview, ScreenSenderBinding, Signal } from "../types";
 
 export type PeerConnectionOptions = {
+  /** Fetch the ICE servers ahead of the first call; false while the API is refused. */
+  prefetchRtcConfig: boolean;
   socketRef: RefObject<Socket | null>;
   /** The microphone stream every peer receives. */
   localAudioRef: RefObject<MediaStream | null>;
@@ -213,7 +215,8 @@ export function usePeerConnections(options: PeerConnectionOptions) {
     return rtcConfigurationPromiseRef.current;
   }, []);
 
-  useEffect(() => { void loadRtcConfiguration(); }, [loadRtcConfiguration]);
+  const { prefetchRtcConfig } = options;
+  useEffect(() => { if (prefetchRtcConfig) void loadRtcConfiguration(); }, [loadRtcConfiguration, prefetchRtcConfig]);
 
   /** True when the server serves this voice channel through LiveKit. Known once the configuration has loaded. */
   const isLiveKitChannel = useCallback((channelId: string) => {

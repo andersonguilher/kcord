@@ -75,11 +75,20 @@ service when NAT or firewall restrictions prevent a direct connection.
     room. Each client plays the file itself, at its own output and effects volume,
     so effects never pass through the microphone and work with mesh and LiveKit.
     Playing an effect again restarts it, and playback stops after about 30 seconds.
-12. Voice samples for the SkyHub neural voice project are opt-in. The first time a
-    Discord-signed member joins a voice room, a dialog asks for consent
-    (`POST /api/voice-sample/consent`); the decision is kept by Discord user ID in
-    the database. Members who declined the first wording of the invitation (records
-    without `final`) are asked exactly once more; every answer since is final. With consent, the client records the signal peers hear (after
+12. Terms of use and voice samples for the SkyHub neural voice project. After
+    signing in, a blocking screen (`src/components/TermsOfUse.tsx`) asks for one
+    agreement that covers the terms, the LGPD notice, the error reports and the
+    voice sample: whoever does not accept does not use the app. The acceptance is
+    kept by Discord user ID and terms version (`shared/terms.ts`, `server/terms.ts`,
+    `GET /api/terms`, `POST /api/terms/accept`); raise `TERMS_VERSION` to ask
+    everyone again. Accepting also records the voice consent
+    (`POST /api/voice-sample/consent`). The server enforces it: until a member has
+    accepted the current terms and holds voice consent, `session:join` is refused
+    and the API and `/files` answer 403 `terms_required`, except the routes needed
+    to accept (`requireAcceptedTerms`). Withdrawing the consent blocks the member
+    again until a new acceptance. Refusals recorded by the old opt-in dialog are
+    forgotten once at startup (`forgetRefusals`). Legal wording and the data
+    controller's contact still need review. With consent, the client records the signal peers hear (after
     gain, filter and gate) only while the member is heard and speaking, with a
     300 ms pre-roll, in an AudioWorklet of its own. Phrases add up in memory across
     calls until there are 60 seconds of speech, then go joined (0.25 s pauses,

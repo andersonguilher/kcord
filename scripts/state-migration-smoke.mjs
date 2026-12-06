@@ -81,7 +81,15 @@ const wait = (socket, event, ms = 5000) => new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error(`timeout waiting for ${event}`)), ms);
   socket.once(event, (payload) => { clearTimeout(timer); resolve(payload); });
 });
+// Members must accept the terms (and the voice sample they include) before joining.
+const acceptTerms = async (sessionId) => {
+  const headers = { "Content-Type": "application/json", cookie: cookie(sessionId) };
+  await fetch(`${url}/api/voice-sample/consent`, { method: "POST", headers, body: JSON.stringify({ accepted: true }) });
+  const response = await fetch(`${url}/api/terms/accept`, { method: "POST", headers, body: JSON.stringify({ version: 1 }) });
+  if (!response.ok) throw new Error(`could not accept the terms: ${response.status}`);
+};
 async function join_(sessionId) {
+  await acceptTerms(sessionId);
   const socket = io(url, { transports: ["websocket"], forceNew: true, reconnection: false, extraHeaders: { cookie: cookie(sessionId) } });
   await wait(socket, "connect");
   const ready = wait(socket, "session:ready");
@@ -131,7 +139,7 @@ try {
   const ownerSession = storedSessions.find((entry) => entry.id === "owner-session");
   assert.ok(ownerSession.expiresAt > Date.now() + 29 * 24 * 3_600_000, "the renewed session lifetime was saved");
   assert.ok(!storedSessions.some((entry) => entry.id === "friend-session"), "the logged-out session was removed");
-  assert.deepEqual(keys, ["auth-sessions", "client-reports", "community", "discord-members", "profiles", "traffic-stats", "voice-eq"], "every store is in the database");
+  assert.deepEqual(keys, ["auth-sessions", "client-reports", "community", "discord-members", "profiles", "terms-acceptance", "traffic-stats", "voice-eq", "voice-samples", "voice-samples-refusals-forgotten"], "every store is in the database");
   for (const name of ["auth-sessions", "community", "profiles", "voice-eq", "client-reports", "traffic-stats", "discord-members"]) {
     assert.ok(existsSync(join(data, `${name}.json`)), `${name}.json is left in place for a rollback`);
   }

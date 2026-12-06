@@ -18,6 +18,8 @@ import { useAdminPanel } from "./hooks/useAdminPanel";
 import { useAudioPreferences } from "./hooks/useAudioPreferences";
 import { useAfkNotice } from "./hooks/useAfkNotice";
 import { useVoiceSample } from "./hooks/useVoiceSample";
+import { useTerms } from "./hooks/useTerms";
+import { TermsOfUse } from "./components/TermsOfUse";
 import { useAudioTests } from "./hooks/useAudioTests";
 import { useCamera } from "./hooks/useCamera";
 import { useScreenShare } from "./hooks/useScreenShare";
@@ -95,6 +97,9 @@ export default function App() {
   const [memberImporting, setMemberImporting] = useState(false);
   const [memberImportMessage, setMemberImportMessage] = useState("");
   const [authState, setAuthState] = useState<AuthState | null>(null);
+  const terms = useTerms(Boolean(authState?.authenticated && !localGuestMode));
+  // Until a signed-in member accepts, the server refuses the API: do not call it ahead of time.
+  const termsPending = authState === null || (Boolean(authState.authenticated && !localGuestMode) && (terms.status === null || terms.required));
   const [kcordProfile, setKcordProfile] = useState<KcordProfile | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [showProfileEditor, setShowProfileEditor] = useState(false);
@@ -122,7 +127,7 @@ export default function App() {
     clientReportCounts,
     clientReportAlertRef,
     voiceSamples
-  } = useAdminPanel(Boolean(authState?.canImportDiscordModel), setNotice);
+  } = useAdminPanel(Boolean(authState?.canImportDiscordModel) && !termsPending, setNotice);
   const [showAudioSettings, setShowAudioSettings] = useState(false);
   const {
     audioInputs,
@@ -456,6 +461,7 @@ export default function App() {
     onTrackMeta,
     onRtcSignal,
   } = usePeerConnections({
+    prefetchRtcConfig: !termsPending,
     socketRef,
     localAudioRef,
     cameraRef,
@@ -677,6 +683,14 @@ export default function App() {
     // Only speech that peers actually hear: with push-to-talk, holding the key in silence does not count.
     speaking: transmitting && voiceDetected,
   });
+  // One agreement covers the terms and the voice sample; without it the app stays blocked.
+  const acceptTerms = async () => {
+    await voiceSample.decide(true);
+    await terms.accept();
+  };
+  const accessBlocked = terms.required || (voiceSample.status !== null && voiceSample.status.consent !== "accepted");
+  // The server refuses the session of a member who has not accepted; do not connect until the answer is known.
+  const awaitingAcceptance = accessBlocked || (Boolean(authState?.authenticated && !localGuestMode) && (terms.status === null || voiceSample.status === null));
   const [voiceSampleError, setVoiceSampleError] = useState<string | null>(null);
   const answerVoiceSample = async (accepted: boolean) => {
     setVoiceSampleError(null);
@@ -821,7 +835,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!authState?.authenticated) return;
+    if (!authState?.authenticated || awaitingAcceptance) return;
     let active = true;
     void fetch("/api/profile", { cache: "no-store" })
       .then(async (response) => {
@@ -840,7 +854,7 @@ export default function App() {
       })
       .catch(() => undefined);
     return () => { active = false; };
-  }, [authState?.authenticated, localGuestMode]);
+  }, [authState?.authenticated, awaitingAcceptance, localGuestMode]);
 
   useEffect(() => () => {
     if (profileAvatarPreview?.startsWith("blob:")) URL.revokeObjectURL(profileAvatarPreview);
@@ -1123,7 +1137,7 @@ export default function App() {
   }, [loadDiscordStatus, showImporter]);
 
   useEffect(() => {
-    if (!joined) return;
+    if (!joined || awaitingAcceptance) return;
 
     const socket = io({ transports: ["websocket", "polling"] });
     socketRef.current = socket;
@@ -1282,7 +1296,7 @@ export default function App() {
       peersRef.current.forEach((peer) => peer.close());
       peersRef.current.clear();
     };
-  }, [authState?.user?.avatarUrl, closePeer, isLiveKitChannel, joinLiveKit, joined, kcordProfile?.avatarUrl, liveKitActiveRef, loadSession, localGuestMode, localGuestProfile, name, normalizeMembers, onChatDelete, onChatMessage, onChatReadState, onChatUpdate, onDirectDelete, onDirectIdentityRemoved, onDirectMessage, onRtcSignal, onScreenAvailable, onScreenList, onScreenStop, onScreenThumbnail, onSoundPlayed, onTrackMeta, onVoicePeers, resetRemoteVoiceConnections, setSoundboardSounds]);
+  }, [authState?.user?.avatarUrl, awaitingAcceptance, closePeer, isLiveKitChannel, joinLiveKit, joined, kcordProfile?.avatarUrl, liveKitActiveRef, loadSession, localGuestMode, localGuestProfile, name, normalizeMembers, onChatDelete, onChatMessage, onChatReadState, onChatUpdate, onDirectDelete, onDirectIdentityRemoved, onDirectMessage, onRtcSignal, onScreenAvailable, onScreenList, onScreenStop, onScreenThumbnail, onSoundPlayed, onTrackMeta, onVoicePeers, resetRemoteVoiceConnections, setSoundboardSounds]);
 
   const openUserContextMenu = (event: ReactMouseEvent<HTMLElement>, member: Member) => {
     if (member.socketId === socketRef.current?.id) return;
@@ -3326,7 +3340,8 @@ export default function App() {
           </section>
         </div>
       )}
-      {voiceSample.needsConsent && !showAfkDialog && (
+      {accessBlocked && <TermsOfUse onAccept={acceptTerms} />}
+      {voiceSample.needsConsent && !accessBlocked && !showAfkDialog && (
         <div className="modal-backdrop" role="presentation">
           <section className="afk-dialog voice-sample-dialog" role="dialog" aria-modal="true" aria-labelledby="voice-sample-title">
             <header>
