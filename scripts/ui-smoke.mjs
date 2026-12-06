@@ -131,9 +131,19 @@ async function openAs(sessionId, label) {
   const page = await context.newPage();
   page.on("pageerror", (error) => pageErrors.push(`${label}: ${error.message}`));
   page.on("dialog", (dialog) => { void dialog.accept(); });
-  page.on("console", (message) => { if (message.type() === "error") pageErrors.push(`${label} console: ${message.text()}`); });
+  page.on("console", (message) => { if (message.type() === "error") pageErrors.push(`${label} console: ${message.text()} (${message.location().url})`); });
   await page.goto(url);
   await page.locator(".app-shell").waitFor({ timeout: 15_000 });
+  // One agreement covers the terms and the voice sample; the app stays blocked until it is given.
+  const terms = page.getByRole("dialog", { name: "Termos de uso e privacidade" });
+  await terms.waitFor({ timeout: 10_000 });
+  const accept = terms.getByRole("button", { name: "Aceitar e continuar" });
+  const agreement = terms.getByRole("checkbox", { name: /Li e aceito .* minha voz/ });
+  if (await agreement.isChecked()) throw new Error(`${label}: the agreement must start unchecked`);
+  if (await accept.isEnabled()) throw new Error(`${label}: the terms were accepted without the member agreeing`);
+  await agreement.check();
+  await accept.click();
+  await terms.waitFor({ state: "detached" });
   return page;
 }
 const storage = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
@@ -365,17 +375,13 @@ try {
   });
 
   await step("voice: both members join the room and hear each other", async () => {
-    // The first call asks once about donating a voice sample to SkyHub: Ana agrees, Bia declines.
+    // The voice was authorized with the terms, so the call never asks about it again.
     const voiceSampleDialog = (page) => page.getByRole("dialog", { name: "Quer ajudar o SkyHub?" });
     await ana.getByRole("button", { name: /Café aberto/ }).first().click();
     await ana.getByRole("button", { name: "Desconectar da chamada" }).waitFor({ timeout: 10_000 });
-    await voiceSampleDialog(ana).getByRole("button", { name: "Quero ajudar" }).click();
-    await voiceSampleDialog(ana).waitFor({ state: "detached" });
     await bia.getByRole("button", { name: /Café aberto/ }).first().click();
     await bia.getByRole("button", { name: "Desconectar da chamada" }).waitFor({ timeout: 10_000 });
-    await voiceSampleDialog(bia).getByRole("button", { name: "Agora não" }).click();
-    await voiceSampleDialog(bia).waitFor({ state: "detached" });
-    if (await bia.locator(".voice-sample-indicator").count()) throw new Error("a member who declined is being recorded");
+    if (await voiceSampleDialog(ana).count() || await voiceSampleDialog(bia).count()) throw new Error("the call asked about the voice again after the terms");
     // The element exists as soon as the member is listed; it only has a track once the connection delivered one.
     const hearsSomeone = () => [...document.querySelectorAll("audio")].some((audio) => (audio.srcObject?.getAudioTracks().length ?? 0) > 0);
     await ana.waitForFunction(hearsSomeone, null, { timeout: 20_000 });
@@ -605,10 +611,10 @@ try {
     await ana.getByRole("heading", { name: "Tráfego do servidor KCord" }).waitFor();
     await ana.waitForFunction(() => !document.querySelector(".admin-refresh")?.textContent?.includes("Atualizando"), null, { timeout: 10_000 });
     if (await ana.locator(".admin-stats-error").count()) throw new Error(await ana.locator(".admin-stats-error").innerText());
-    // Ana agreed to donate her voice and Bia declined, earlier in the first call.
+    // Both accepted the terms, which include the voice sample.
     const samples = ana.locator(".admin-voice-samples");
     await samples.locator("li.voice-accepted", { hasText: "Ana" }).waitFor({ timeout: 10_000 });
-    await samples.locator("li.voice-declined", { hasText: "Bia" }).waitFor();
+    await samples.locator("li.voice-accepted", { hasText: "Bia" }).waitFor();
     await ana.locator(".admin-stats-dialog").getByRole("button", { name: "Fechar" }).click();
     await ana.getByRole("heading", { name: "Tráfego do servidor KCord" }).waitFor({ state: "detached" });
   });

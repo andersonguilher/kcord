@@ -28,6 +28,7 @@ import { createProfileStore, type UserProfile } from "./profiles.ts";
 import { createVoiceEqStore, sanitizeVoiceEq } from "./voice-eq.ts";
 import { createSoundboardRouter, createSoundboardStore, registerSoundboardHandlers } from "./soundboard.ts";
 import { createVoiceSampleRouter, createVoiceSampleStore } from "./voice-samples.ts";
+import { createTermsRouter, createTermsStore, memberMustAccept, requireAcceptedTerms, TERMS_REQUIRED } from "./terms.ts";
 import {
   authorizeGuildImport,
   createDiscordIntegrationRouter,
@@ -108,6 +109,10 @@ const profileStore = createProfileStore(state, dataDirectory);
 const voiceEqStore = createVoiceEqStore(state, dataDirectory);
 const soundboardStore = createSoundboardStore(state, join(dataDirectory, "soundboard"));
 const voiceSampleStore = createVoiceSampleStore(state, join(dataDirectory, "voice-samples"));
+const termsStore = createTermsStore(state);
+// Refusals given to the old invitation do not count: everyone is asked again with the terms.
+const forgottenRefusals = voiceSampleStore.forgetRefusals();
+if (forgottenRefusals > 0) console.log(`${forgottenRefusals} recusa(s) antiga(s) de amostra de voz esquecida(s); todos aceitam os termos de novo.`);
 const { trafficStats, recordTraffic, relayLastUpdatedAt } = createTrafficTracker(state, dataDirectory);
 
 const COMMUNITY_STATE_KEY = "community";
@@ -180,6 +185,12 @@ const avatarUpload = multer({
 
 const serviceShutdown = isServiceShutdown();
 app.use(refuseWhenShutdown(serviceShutdown));
+// Whoever has not accepted the terms (and the voice sample they include) does not use the API.
+app.use(requireAcceptedTerms({
+  terms: termsStore,
+  voice: voiceSampleStore,
+  identify: (request) => getDiscordSocketIdentity(request.headers.cookie) ?? null,
+}));
 io.use((_socket, next) => {
   if (serviceShutdown) next(new Error(SERVICE_DISCONTINUED));
   else next();
@@ -262,6 +273,12 @@ app.use(createVoiceSampleRouter({
     const identity = getDiscordSocketIdentity(request.headers.cookie);
     return Boolean(identity && isDiscordOwner(identity.discordUserId));
   },
+}));
+
+// Terms of use and privacy notice, accepted once per version by Discord user ID.
+app.use(createTermsRouter({
+  store: termsStore,
+  identify: (request) => getDiscordSocketIdentity(request.headers.cookie) ?? null,
 }));
 
 app.get("/api/health", (_request, response) => {
@@ -711,6 +728,10 @@ io.on("connection", (socket) => {
 
     if (!identity) {
       socket.emit("session:error", { message: "Entre com Discord para acessar o KCord." });
+      return;
+    }
+    if (memberMustAccept(termsStore, voiceSampleStore, identity.discordUserId)) {
+      socket.emit("session:error", { message: "Aceite os termos de uso para usar o KCord.", code: TERMS_REQUIRED });
       return;
     }
 

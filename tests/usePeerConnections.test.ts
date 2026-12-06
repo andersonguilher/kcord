@@ -120,6 +120,7 @@ function useHarness() {
   const [activeScreenPeerId, setActiveScreenPeerId] = useState<string | null>(null);
   const [expandedScreenPeerId, setExpandedScreenPeerId] = useState<string | null>(null);
   const peers = usePeerConnections({
+    prefetchRtcConfig: true,
     socketRef: { current: socket as never },
     ...(refs as never),
     setScreenPreviews,
