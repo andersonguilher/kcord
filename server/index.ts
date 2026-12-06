@@ -21,6 +21,7 @@ import { createFileStorage, hasStoredUpload, isImageUpload } from "./files.ts";
 import { readLiveKitConfig } from "./livekit.ts";
 import { createLiveKitRouter } from "./livekit-routes.ts";
 import { createClientRouter } from "./client-files.ts";
+import { SERVICE_DISCONTINUED, isServiceShutdown, refuseWhenShutdown } from "./shutdown.ts";
 import { createDownloadsRouter } from "./downloads.ts";
 import { appState, defaultDatabasePath } from "./app-state.ts";
 import { createProfileStore, type UserProfile } from "./profiles.ts";
@@ -177,6 +178,13 @@ const avatarUpload = multer({
   fileFilter: (_request, file, callback) => callback(null, ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.mimetype)),
 });
 
+const serviceShutdown = isServiceShutdown();
+app.use(refuseWhenShutdown(serviceShutdown));
+io.use((_socket, next) => {
+  if (serviceShutdown) next(new Error(SERVICE_DISCONTINUED));
+  else next();
+});
+
 app.use((request, response, next) => {
   const bytesIn = Number(request.headers["content-length"] ?? 0) || 0;
   const isDownloadRequest = request.path === "/download" || request.path === "/downloads" || request.path.startsWith("/downloads/");
@@ -257,7 +265,7 @@ app.use(createVoiceSampleRouter({
 }));
 
 app.get("/api/health", (_request, response) => {
-  response.json({ ok: true, service: "kafcord-realtime", community: community.name });
+  response.json({ ok: true, service: "kafcord-realtime", community: community.name, discontinued: serviceShutdown });
 });
 
 app.get("/api/rtc-config", (request, response) => {

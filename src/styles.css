@@ -2037,3 +2037,15 @@ html { -webkit-text-size-adjust: 100%; }
 .voice-sample-dialog p a:hover { text-decoration: underline; }
 .voice-sample-dialog footer { justify-content: flex-end; margin-top: 18px; }
 .voice-sample-dialog footer button.secondary { background: transparent; color: #dbdee1; }
+
+/* Farewell screen shown once the service is discontinued. */
+.shutdown-screen { min-height: 100vh; display: grid; place-items: center; padding: 32px 18px; background: radial-gradient(circle at 50% 0%, #2b2d4a 0%, #1e1f22 60%); color: #f2f3f5; }
+.shutdown-card { width: min(640px, 100%); display: grid; gap: 14px; padding: 36px 40px; border: 1px solid #3f4147; border-radius: 16px; background: #2b2d31; box-shadow: 0 24px 60px rgba(0,0,0,.4); line-height: 1.6; }
+.shutdown-logo { border-radius: 14px; }
+.shutdown-card h1 { margin: 4px 0 0; font-size: 1.7rem; line-height: 1.2; }
+.shutdown-card h2 { margin: 10px 0 0; font-size: 1rem; color: #b5bac1; text-transform: uppercase; letter-spacing: .06em; }
+.shutdown-card p, .shutdown-card ul { margin: 0; color: #dbdee1; }
+.shutdown-card ul { padding-left: 22px; display: grid; gap: 6px; }
+.shutdown-card strong { color: #fff; }
+.shutdown-farewell { margin-top: 6px !important; color: #b5bac1 !important; }
+@media (max-width: 560px) { .shutdown-card { padding: 26px 20px; } .shutdown-card h1 { font-size: 1.4rem; } }

@@ -159,6 +159,18 @@ downloads always go to the network and are never stored. It registers only over
 HTTPS and never inside the desktop client. Bump `CACHE` in `sw.js`
 when the caching rules change.
 
+## Discontinued-service mode
+
+With `KAFCORD_SHUTDOWN=1` (`server/shutdown.ts`) the server refuses everything except
+what the closing screen needs. HTTP under `/api` (except `/api/health`), `/auth`,
+`/files`, `/avatars`, `/download` and `/downloads` answers `410` with the code
+`service_discontinued`, and every Socket.IO handshake is rejected with the same code.
+`/api/health` reports `discontinued: true` and the built client stays reachable. The
+client (`src/components/ServiceShutdown.tsx`) reads that flag before mounting the app,
+because the app breaks on refused requests; if the check fails it loads as usual. The mode
+is only a flag: no data is removed, and unsetting it restores the normal server. See
+`deploy/README.md` for switching it on and off.
+
 ## Production direction
 
 Before larger-scale public deployment, add:
