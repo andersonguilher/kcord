@@ -87,8 +87,8 @@ service when NAT or firewall restrictions prevent a direct connection.
     and the API and `/files` answer 403 `terms_required`, except the routes needed
     to accept (`requireAcceptedTerms`). Withdrawing the consent blocks the member
     again until a new acceptance. Refusals recorded by the old opt-in dialog are
-    forgotten once at startup (`forgetRefusals`). Legal wording and the data
-    controller's contact still need review. With consent, the client records the signal peers hear (after
+    forgotten once at startup (`forgetRefusals`). The contact for data requests
+    is shown in the text (`suporte@skymetrics.com.br`). With consent, the client records the signal peers hear (after
     gain, filter and gate) only while the member is heard and speaking, with a
     300 ms pre-roll, in an AudioWorklet of its own. Phrases add up in memory across
     calls until there are 60 seconds of speech, then go joined (0.25 s pauses,
