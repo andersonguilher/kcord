@@ -30,11 +30,14 @@ type VoiceSampleRecord = {
   file?: string;
   seconds?: number;
   recordedAt?: string;
+  /** Only the count: the audio stays in the member's app until the sample is complete. */
+  progressSeconds?: number;
 };
 
 export type VoiceSampleIdentity = { discordUserId: string; displayName: string };
 
 const consentSchema = z.object({ accepted: z.boolean() });
+const progressSchema = z.object({ seconds: z.number().min(0).max(VOICE_SAMPLE_MAX_SECONDS) });
 const discordIdPattern = /^\d{1,20}$/;
 
 /** The audio described by a WAV file's header, or null when it is not 16-bit mono PCM. */
@@ -147,6 +150,7 @@ export function createVoiceSampleStore(state: AppStateStore, directory: string) 
             file,
             seconds: file ? record.seconds ?? null : null,
             recordedAt: file ? record.recordedAt ?? null : null,
+            progressSeconds: file ? null : record.progressSeconds ?? null,
           };
         })
         .sort((a, b) => Number(Boolean(b.file)) - Number(Boolean(a.file)) || a.displayName.localeCompare(b.displayName, "pt-BR"));
@@ -172,6 +176,15 @@ export function createVoiceSampleStore(state: AppStateStore, directory: string) 
       return status(identity.discordUserId);
     },
 
+    /** Notes how much speech the member's app holds; ignored once there is nothing pending. */
+    progress(discordUserId: string, seconds: number) {
+      const all = records();
+      const record = all[discordUserId];
+      if (record?.consent !== "accepted" || record.file) return;
+      all[discordUserId] = { ...record, progressSeconds: Math.min(VOICE_SAMPLE_SECONDS, Math.floor(seconds)) };
+      save(all);
+    },
+
     /** Keeps the sample under the member's current name, replacing a previous one. */
     store(identity: VoiceSampleIdentity, wav: Uint8Array, seconds: number): VoiceSampleStatus {
       const all = records();
@@ -184,7 +197,8 @@ export function createVoiceSampleStore(state: AppStateStore, directory: string) 
       writeFileSync(temporary, wav, { mode: 0o600 });
       renameSync(temporary, join(directory, file));
       if (record.file && record.file !== file) removeFile(record.file);
-      all[identity.discordUserId] = { ...record, displayName: identity.displayName, file, seconds: Math.round(seconds * 10) / 10, recordedAt: new Date().toISOString() };
+      const { progressSeconds: _progress, ...kept } = record;
+      all[identity.discordUserId] = { ...kept, displayName: identity.displayName, file, seconds: Math.round(seconds * 10) / 10, recordedAt: new Date().toISOString() };
       save(all);
       return status(identity.discordUserId);
     },
@@ -293,6 +307,18 @@ export function createVoiceSampleRouter({ store, identify, isOwner }: VoiceSampl
       return;
     }
     response.json(store.decide(identity, parsed.data.accepted ? "accepted" : "declined"));
+  });
+
+  router.post("/api/voice-sample/progress", (request, response) => {
+    const identity = member(request, response);
+    if (!identity) return;
+    const parsed = progressSchema.safeParse(request.body);
+    if (!parsed.success) {
+      response.status(400).json({ error: "Progresso inválido." });
+      return;
+    }
+    store.progress(identity.discordUserId, parsed.data.seconds);
+    response.status(204).end();
   });
 
   router.put(

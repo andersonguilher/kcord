@@ -13,6 +13,9 @@ export const VOICE_SAMPLE_MAX_BYTES = VOICE_SAMPLE_MAX_SECONDS * VOICE_SAMPLE_MA
 /** Public page that explains the project to members. */
 export const SKYHUB_VOICE_PROJECT_URL = "https://kafly.com.br/homolog/live";
 
+/** The client reports its count each time it grows by this much speech. */
+export const VOICE_SAMPLE_PROGRESS_STEP_SECONDS = 5;
+
 export type VoiceSampleConsent = "accepted" | "declined";
 
 /** What `GET /api/voice-sample` answers for the signed-in member. */
@@ -34,4 +37,6 @@ export type VoiceSampleAdminEntry = {
   file: string | null;
   seconds: number | null;
   recordedAt: string | null;
+  /** Speech collected in the member's app while the sample is pending; null until it reports. */
+  progressSeconds: number | null;
 };

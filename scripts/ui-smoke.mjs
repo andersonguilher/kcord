@@ -615,6 +615,7 @@ try {
     const samples = ana.locator(".admin-voice-samples");
     await samples.locator("li.voice-accepted", { hasText: "Ana" }).waitFor({ timeout: 10_000 });
     await samples.locator("li.voice-accepted", { hasText: "Bia" }).waitFor();
+    await samples.locator("li.voice-accepted", { hasText: "Ana" }).getByText(/Gravando · \d+%/).waitFor();
     await ana.locator(".admin-stats-dialog").getByRole("button", { name: "Fechar" }).click();
     await ana.getByRole("heading", { name: "Tráfego do servidor KCord" }).waitFor({ state: "detached" });
   });
