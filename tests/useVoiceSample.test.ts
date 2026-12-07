@@ -16,11 +16,18 @@ vi.mock("../src/lib/voiceSample.ts", () => ({
   }),
 }));
 
+const device = new Map<string, Float32Array[]>();
+vi.mock("../src/lib/voiceSampleStorage.ts", () => ({
+  loadVoicePhrases: vi.fn(async (owner: string) => device.has(owner) ? { sampleRate: 48_000, phrases: [...device.get(owner) ?? []] } : null),
+  saveVoicePhrase: vi.fn(async (owner: string, _rate: number, phrase: Float32Array) => { device.set(owner, [...device.get(owner) ?? [], phrase]); }),
+  clearVoicePhrases: vi.fn(async (owner: string) => { device.delete(owner); }),
+}));
+
 const { useVoiceSample, VOICE_SAMPLE_INDICATOR_LINGER_MS, VOICE_SAMPLE_RETRY_MS, VOICE_SAMPLE_UPLOAD_MAX_SECONDS } = await import("../src/hooks/useVoiceSample.ts");
 
 const stream = { current: {} as MediaStream };
 const props = (speaking: boolean, voiceChannel: string | null = "cafe") => ({
-  authenticated: true, voiceChannel, inAfkChannel: false, localAudioRef: stream, microphoneVersion: 1, speaking,
+  authenticated: true, owner: "ana", voiceChannel, inAfkChannel: false, localAudioRef: stream, microphoneVersion: 1, speaking,
 });
 
 async function mount(consent: "accepted" | "declined" | null, askAgain = false) {
@@ -35,6 +42,7 @@ async function mount(consent: "accepted" | "declined" | null, askAgain = false) 
 beforeEach(() => {
   vi.useFakeTimers();
   recorder.setCapturing.mockClear();
+  device.clear();
 });
 afterEach(() => {
   cleanup();
@@ -121,5 +129,27 @@ describe("voice sample upload", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     const last = encoded[encoded.length - 1];
     expect(lengthOf(last) + (last.length - 1) * 0.25).toBeLessThanOrEqual(VOICE_SAMPLE_UPLOAD_MAX_SECONDS);
+  });
+});
+
+describe("voice sample kept on the device", () => {
+  const seconds = (value: number) => new Float32Array(Math.round(value * recorder.sampleRate));
+
+  it("carries on from where it stopped after the app is closed", async () => {
+    const first = await mount("accepted");
+    await act(async () => { speak(seconds(25)); await vi.advanceTimersByTimeAsync(0); });
+    first.unmount();
+
+    encoded.length = 0;
+    const second = await mount("accepted");
+    expect(second.result.current.collectedSeconds).toBe(25);
+    await act(async () => { speak(seconds(40)); await vi.advanceTimersByTimeAsync(0); });
+    expect(encoded[0].map((phrase) => phrase.length / recorder.sampleRate)).toEqual([25, 40]);
+  });
+
+  it("removes what was kept once consent is gone", async () => {
+    device.set("ana", [seconds(10)]);
+    await mount("declined");
+    expect(device.has("ana")).toBe(false);
   });
 });

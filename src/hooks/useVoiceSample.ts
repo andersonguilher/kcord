@@ -1,10 +1,13 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { VOICE_SAMPLE_PROGRESS_STEP_SECONDS, VOICE_SAMPLE_SECONDS, type VoiceSampleStatus } from "../../shared/voice-sample";
 import { createVoiceSampleRecorder, encodeVoiceSampleWav, type VoiceSampleRecorder } from "../lib/voiceSample";
+import { clearVoicePhrases, loadVoicePhrases, saveVoicePhrase } from "../lib/voiceSampleStorage";
 
 type VoiceSampleOptions = {
   /** Only members signed in with Discord can donate a sample. */
   authenticated: boolean;
+  /** The signed-in account; what it has collected is kept on the device under this ID. */
+  owner: string | null;
   /** The voice room the member is in, or null. */
   voiceChannel: string | null;
   inAfkChannel: boolean;
@@ -36,10 +39,10 @@ export type VoiceSamplePhase = "idle" | "recording" | "uploading" | "saved" | "e
 /**
  * The voice sample donated to the SkyHub project: asks once for consent, then
  * collects only the moments the member speaks in calls until they add up to a
- * minute, and sends them joined as one WAV. Phrases are kept in memory, so they
- * add up across calls and channels until the app is closed.
+ * minute, and sends them joined as one WAV. Phrases are also kept on the device
+ * until then, so they add up across calls, reloads and restarts.
  */
-export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, localAudioRef, microphoneVersion, speaking }: VoiceSampleOptions) {
+export function useVoiceSample({ authenticated, owner, voiceChannel, inAfkChannel, localAudioRef, microphoneVersion, speaking }: VoiceSampleOptions) {
   const [status, setStatus] = useState<VoiceSampleStatus | null>(null);
   const [collectedSeconds, setCollectedSeconds] = useState(0);
   const [phase, setPhase] = useState<VoiceSamplePhase>("idle");
@@ -97,7 +100,38 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
     }
   }, [resetCollection]);
 
-  const recording = Boolean(status?.consent === "accepted" && status.seconds === null && voiceChannel && !inAfkChannel);
+  const pending = status?.consent === "accepted" && status.seconds === null;
+  /** The account whose stored phrases are back in memory. */
+  const [restoredOwner, setRestoredOwner] = useState<string | null>(null);
+  const restored = pending && restoredOwner === (owner ?? "");
+
+  // Brings back what earlier runs collected before recording anything new.
+  useEffect(() => {
+    if (!pending) return;
+    let cancelled = false;
+    void (owner ? loadVoicePhrases(owner) : Promise.resolve(null)).then((stored) => {
+      if (cancelled) return;
+      if (stored) {
+        phrasesRef.current = stored.phrases;
+        sampleRateRef.current = stored.sampleRate;
+        setCollectedSeconds(stored.phrases.reduce((total, part) => total + part.length, 0) / stored.sampleRate);
+      }
+      setRestoredOwner(owner ?? "");
+    });
+    return () => {
+      cancelled = true;
+      setRestoredOwner(null);
+      resetCollection();
+    };
+  }, [owner, pending, resetCollection]);
+
+  // Once nothing is pending (sample sent or consent withdrawn), nothing stays on the device.
+  const settled = status !== null && !pending;
+  useEffect(() => {
+    if (settled && owner) void clearVoicePhrases(owner);
+  }, [owner, settled]);
+
+  const recording = Boolean(restored && voiceChannel && !inAfkChannel);
 
   // One recorder per microphone capture while the member is in a call and still owes a sample.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new capture (`microphoneVersion`) replaces the stream in `localAudioRef`.
@@ -110,7 +144,11 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
       const speech = () => phrasesRef.current.reduce((total, part) => total + part.length, 0) / rate;
       // Room left in the file once this phrase's pause is counted; anything past it is dropped.
       const room = Math.floor((VOICE_SAMPLE_UPLOAD_MAX_SECONDS - speech() - phrasesRef.current.length * PHRASE_GAP_SECONDS) * rate);
-      if (room > 0) phrasesRef.current.push(phrase.length > room ? phrase.slice(0, room) : phrase);
+      if (room > 0) {
+        const kept = phrase.length > room ? phrase.slice(0, room) : phrase;
+        phrasesRef.current.push(kept);
+        if (owner) void saveVoicePhrase(owner, rate, kept);
+      }
       const seconds = speech();
       setCollectedSeconds(seconds);
       if (seconds >= VOICE_SAMPLE_SECONDS && Date.now() - failedAtRef.current >= VOICE_SAMPLE_RETRY_MS) void upload();
@@ -121,7 +159,10 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
         return;
       }
       // Phrases at another rate cannot share one file; start over at the new rate.
-      if (sampleRateRef.current && sampleRateRef.current !== recorder.sampleRate) resetCollection();
+      if (sampleRateRef.current && sampleRateRef.current !== recorder.sampleRate) {
+        resetCollection();
+        if (owner) void clearVoicePhrases(owner);
+      }
       sampleRateRef.current = recorder.sampleRate;
       recorderRef.current = recorder;
       recorder.setCapturing(speakingRef.current);
@@ -135,7 +176,7 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
       setRecorderReady(false);
       setPhase((current) => current === "recording" ? "idle" : current);
     };
-  }, [localAudioRef, microphoneVersion, recording, resetCollection, upload]);
+  }, [localAudioRef, microphoneVersion, owner, recording, resetCollection, upload]);
 
   useEffect(() => {
     recorderRef.current?.setCapturing(speaking);
@@ -158,11 +199,10 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
   }, [capturing, recording]);
 
   // The owner's panel follows the count while the sample is pending. The first
-  // report, usually zero, replaces what a previous run of the app had collected.
-  const pending = status?.consent === "accepted" && status.seconds === null;
+  // report is what this device already holds.
   const reportedRef = useRef<number | null>(null);
   useEffect(() => {
-    if (!pending) {
+    if (!restored) {
       reportedRef.current = null;
       return;
     }
@@ -178,7 +218,7 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
     }).catch(() => undefined);
-  }, [collectedSeconds, pending]);
+  }, [collectedSeconds, restored]);
 
   const decide = useCallback(async (accepted: boolean) => {
     const response = await fetch("/api/voice-sample/consent", {

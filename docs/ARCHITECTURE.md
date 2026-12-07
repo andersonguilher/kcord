@@ -90,14 +90,16 @@ service when NAT or firewall restrictions prevent a direct connection.
     forgotten once at startup (`forgetRefusals`). The contact for data requests
     is shown in the text (`suporte@skymetrics.com.br`). With consent, the client records the signal peers hear (after
     gain, filter and gate) only while the member is heard and speaking, with a
-    300 ms pre-roll, in an AudioWorklet of its own. Phrases add up in memory across
+    300 ms pre-roll, in an AudioWorklet of its own. Phrases add up across
     calls until there are 60 seconds of speech, then go joined (0.25 s pauses,
     faded edges) as one 16-bit mono WAV to `PUT /api/voice-sample`. The server
     accepts only that format, 60 to 120 seconds, once per member, and stores it as
     `data/voice-samples/<display name>.wav` (the Discord ID is appended when two
     members share a name). A red indicator shows in the voice panel while recording;
     withdrawing consent in the audio settings (`DELETE /api/voice-sample`) deletes
-    the file. Phrases not yet sent are lost when the app closes. While the sample
+    the file. Phrases not yet sent are kept in
+    IndexedDB on the member's device, per account, so they survive reloads and
+    restarts; they are removed once the sample is sent or consent is withdrawn. While the sample
     is pending, the client reports only the number of seconds collected
     (`POST /api/voice-sample/progress`, on load and every 5 seconds of speech),
     which the owner panel shows as a 0 to 100% bar. The owner panel

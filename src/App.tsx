@@ -676,6 +676,7 @@ export default function App() {
   const transmitting = micEnabled && !serverMuted && !serverDeafened && (inputMode === "voice" ? voiceDetected : pttPressed);
   const voiceSample = useVoiceSample({
     authenticated: Boolean(authState?.authenticated && !localGuestMode),
+    owner: (!localGuestMode && authState?.user?.kafcordUserId) || null,
     voiceChannel,
     inAfkChannel: Boolean(voiceChannel && voiceChannel === community.afkChannelId),
     localAudioRef,
