@@ -97,7 +97,10 @@ service when NAT or firewall restrictions prevent a direct connection.
     `data/voice-samples/<display name>.wav` (the Discord ID is appended when two
     members share a name). A red indicator shows in the voice panel while recording;
     withdrawing consent in the audio settings (`DELETE /api/voice-sample`) deletes
-    the file. Phrases not yet sent are lost when the app closes. The owner panel
+    the file. Phrases not yet sent are lost when the app closes. While the sample
+    is pending, the client reports only the number of seconds collected
+    (`POST /api/voice-sample/progress`, on load and every 5 seconds of speech),
+    which the owner panel shows as a 0 to 100% bar. The owner panel
     lists every decision and sample (`GET /api/admin/voice-samples`), plays and
     downloads each one (`/api/admin/voice-samples/<discord id>`, always as an
     attachment) and downloads them all as one uncompressed ZIP

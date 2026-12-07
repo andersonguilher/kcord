@@ -1,5 +1,5 @@
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
-import { VOICE_SAMPLE_SECONDS, type VoiceSampleStatus } from "../../shared/voice-sample";
+import { VOICE_SAMPLE_PROGRESS_STEP_SECONDS, VOICE_SAMPLE_SECONDS, type VoiceSampleStatus } from "../../shared/voice-sample";
 import { createVoiceSampleRecorder, encodeVoiceSampleWav, type VoiceSampleRecorder } from "../lib/voiceSample";
 
 type VoiceSampleOptions = {
@@ -156,6 +156,29 @@ export function useVoiceSample({ authenticated, voiceChannel, inAfkChannel, loca
     const timer = window.setTimeout(() => setIndicatorVisible(false), VOICE_SAMPLE_INDICATOR_LINGER_MS);
     return () => window.clearTimeout(timer);
   }, [capturing, recording]);
+
+  // The owner's panel follows the count while the sample is pending. The first
+  // report, usually zero, replaces what a previous run of the app had collected.
+  const pending = status?.consent === "accepted" && status.seconds === null;
+  const reportedRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!pending) {
+      reportedRef.current = null;
+      return;
+    }
+    const seconds = Math.min(VOICE_SAMPLE_SECONDS, Math.floor(collectedSeconds));
+    const reported = reportedRef.current;
+    const grew = reported === null || seconds - reported >= VOICE_SAMPLE_PROGRESS_STEP_SECONDS;
+    const completed = seconds === VOICE_SAMPLE_SECONDS && reported !== seconds;
+    if (!grew && !completed && !(reported !== null && seconds < reported)) return;
+    reportedRef.current = seconds;
+    void fetch("/api/voice-sample/progress", {
+      method: "POST",
+      body: JSON.stringify({ seconds }),
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+    }).catch(() => undefined);
+  }, [collectedSeconds, pending]);
 
   const decide = useCallback(async (accepted: boolean) => {
     const response = await fetch("/api/voice-sample/consent", {
