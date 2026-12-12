@@ -8,6 +8,15 @@ import { VOICE_SAMPLE_MAX_RATE } from "../../shared/voice-sample";
 const GAP_SECONDS = 0.25;
 /** Fade at each phrase edge, so a cut never clicks. */
 const FADE_SECONDS = 0.01;
+/**
+ * Speech that goes on this long is handed over in parts. With constant background
+ * sound the voice gate may never close, and the phrase would otherwise only count
+ * (and be kept on the device) when the member left the call.
+ */
+const PART_SECONDS = 5;
+/** The end of a part is searched for its quietest moment, so a cut falls between words. */
+const CUT_SEARCH_SECONDS = 2;
+const CUT_WINDOW_SECONDS = 0.05;
 
 // Keeps the last 300 ms while idle, so a phrase starts before speech was detected,
 // and posts audio in ~100 ms blocks while capturing.
@@ -80,8 +89,8 @@ export type VoiceSampleRecorder = {
 
 /**
  * Records `stream` in its own audio context. `onPhrase` receives each finished
- * phrase (from the moment capturing turned on until it turned off). Resolves to
- * null where the browser has no AudioWorklet.
+ * phrase (from the moment capturing turned on until it turned off), long ones in
+ * parts of about five seconds. Resolves to null where the browser has no AudioWorklet.
  */
 export async function createVoiceSampleRecorder(stream: MediaStream, onPhrase: (samples: Float32Array) => void): Promise<VoiceSampleRecorder | null> {
   // Devices may run at 96 or 192 kHz; the server keeps at most 48 kHz, so the
@@ -131,16 +140,36 @@ async function attachRecorder(context: AudioContext, stream: MediaStream, onPhra
     source.connect(node);
     node.connect(mute);
     mute.connect(context.destination);
-    if (context.state === "suspended") await context.resume().catch(() => undefined);
+    // Not awaited: without a gesture the promise may stay pending, and the recorder must still exist.
+    if (context.state === "suspended") void context.resume().catch(() => undefined);
 
     let phrase: Float32Array[] = [];
+    let phraseLength = 0;
+    const deliver = (samples: Float32Array) => {
+      const converted = downsampleVoice(samples, context.sampleRate, sampleRate);
+      if (converted.length > 0) onPhrase(converted);
+    };
     node.port.onmessage = (event: MessageEvent<{ start?: boolean; end?: boolean; samples?: Float32Array }>) => {
-      if (event.data.start) phrase = [];
-      if (event.data.samples) phrase.push(event.data.samples);
-      if (event.data.end) {
-        const joined = downsampleVoice(joinSamples(phrase), context.sampleRate, sampleRate);
+      if (event.data.start) {
         phrase = [];
-        if (joined.length > 0) onPhrase(joined);
+        phraseLength = 0;
+      }
+      if (event.data.samples) {
+        phrase.push(event.data.samples);
+        phraseLength += event.data.samples.length;
+      }
+      if (event.data.end) {
+        const joined = joinSamples(phrase);
+        phrase = [];
+        phraseLength = 0;
+        deliver(joined);
+      } else if (phraseLength >= PART_SECONDS * context.sampleRate) {
+        const joined = joinSamples(phrase);
+        const cut = quietestCut(joined, context.sampleRate);
+        const rest = joined.slice(cut);
+        phrase = [rest];
+        phraseLength = rest.length;
+        deliver(joined.slice(0, cut));
       }
     };
     let capturing = false;
@@ -170,6 +199,23 @@ async function attachRecorder(context: AudioContext, stream: MediaStream, onPhra
   } finally {
     URL.revokeObjectURL(moduleUrl);
   }
+}
+
+/** Where to cut ongoing speech: the middle of the quietest moment near its end. */
+export function quietestCut(samples: Float32Array, sampleRate: number): number {
+  const size = Math.round(sampleRate * CUT_WINDOW_SECONDS);
+  let cut = samples.length;
+  let quietest = Number.POSITIVE_INFINITY;
+  for (let start = Math.max(0, samples.length - Math.round(sampleRate * CUT_SEARCH_SECONDS)); start + size <= samples.length; start += size) {
+    let energy = 0;
+    for (let i = start; i < start + size; i += 1) energy += samples[i] * samples[i];
+    // On a tie the later moment wins, so steady sound is handed over whole.
+    if (energy <= quietest) {
+      quietest = energy;
+      cut = start + Math.floor(size / 2);
+    }
+  }
+  return cut;
 }
 
 /**

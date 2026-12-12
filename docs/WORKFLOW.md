@@ -31,6 +31,9 @@ Treat code, manifests, configuration, and CI as the source of truth once present
   WebRTC audio, audio settings, the owner panel and a reload. Uses port 3331 (`KCORD_UI_TEST_PORT`).
   Run it before any client refactor or release; it is the only check that exercises the
   logged-in UI.
+- `npm run test:voice-sample`: real-browser check that the voice sample grows, survives a
+  reload and is sent even when constant sound keeps the voice gate open (needs
+  `npm run build` and Edge or Chrome; about 90 seconds). Uses port 3332.
 - `npm run test:chat-store`: create, reopen, validate, and remove an isolated
   SQLite database containing public/private messages and read state.
 - `npm run test:session-afk`: start an isolated server with fake Discord sessions

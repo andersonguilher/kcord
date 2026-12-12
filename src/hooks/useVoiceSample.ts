@@ -141,6 +141,8 @@ export function useVoiceSample({ authenticated, owner, voiceChannel, inAfkChanne
     let cancelled = false;
     void createVoiceSampleRecorder(stream, (phrase) => {
       const rate = sampleRateRef.current;
+      // The end of a phrase may arrive after the sample was sent or the consent withdrawn.
+      if (!rate) return;
       const speech = () => phrasesRef.current.reduce((total, part) => total + part.length, 0) / rate;
       // Room left in the file once this phrase's pause is counted; anything past it is dropped.
       const room = Math.floor((VOICE_SAMPLE_UPLOAD_MAX_SECONDS - speech() - phrasesRef.current.length * PHRASE_GAP_SECONDS) * rate);

@@ -40,6 +40,7 @@
     "test:desktop-web-package": "node scripts/desktop-web-package-smoke.cjs",
     "lint": "biome lint .",
     "test": "vitest run",
+    "test:voice-sample": "node scripts/voice-sample-smoke.mjs",
     "test:ui": "node scripts/ui-smoke.mjs"
   },
   "dependencies": {

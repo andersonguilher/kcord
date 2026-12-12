@@ -2710,7 +2710,7 @@ export default function App() {
                     {voiceSamples.map((sample) => <li key={sample.discordUserId} className={`voice-${sample.file ? "recorded" : sample.consent}`}>
                       <div>
                         <strong>{sample.displayName}</strong>
-                        <em className="admin-voice-status">{sample.file ? `Gravada · ${sample.seconds?.toLocaleString("pt-BR")} s` : sample.consent === "accepted" ? `Gravando · ${Math.round((sample.progressSeconds ?? 0) / VOICE_SAMPLE_SECONDS * 100)}%` : "Recusou"}</em>
+                        <em className="admin-voice-status">{sample.file ? `Gravada · ${sample.seconds?.toLocaleString("pt-BR")} s` : sample.consent === "accepted" ? sample.progressSeconds === null ? "Aceitou · o app ainda não informou progresso" : `Gravando · ${Math.round(sample.progressSeconds / VOICE_SAMPLE_SECONDS * 100)}%` : "Recusou"}</em>
                         <time>{new Date(sample.recordedAt ?? sample.decidedAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</time>
                       </div>
                       {!sample.file && sample.consent === "accepted" && <progress className="admin-voice-progress" max={VOICE_SAMPLE_SECONDS} value={sample.progressSeconds ?? 0} aria-label={`Progresso da gravação de ${sample.displayName}`} />}

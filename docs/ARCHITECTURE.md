@@ -90,7 +90,9 @@ service when NAT or firewall restrictions prevent a direct connection.
     forgotten once at startup (`forgetRefusals`). The contact for data requests
     is shown in the text (`suporte@skymetrics.com.br`). With consent, the client records the signal peers hear (after
     gain, filter and gate) only while the member is heard and speaking, with a
-    300 ms pre-roll, in an AudioWorklet of its own. Phrases add up across
+    300 ms pre-roll, in an AudioWorklet of its own. Speech that does not pause
+    (constant background sound can keep the gate open) is handed over in parts of
+    about five seconds, cut at the quietest moment. Phrases add up across
     calls until there are 60 seconds of speech, then go joined (0.25 s pauses,
     faded edges) as one 16-bit mono WAV to `PUT /api/voice-sample`. The server
     accepts only that format, 60 to 120 seconds, once per member, and stores it as

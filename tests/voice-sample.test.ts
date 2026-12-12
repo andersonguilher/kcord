@@ -5,7 +5,7 @@ import { crc32 } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppStateStore } from "../server/app-state.ts";
 import { createVoiceSampleStore, readWavInfo, voiceSampleFileStem } from "../server/voice-samples.ts";
-import { downsampleVoice, encodeVoiceSampleWav } from "../src/lib/voiceSample.ts";
+import { downsampleVoice, encodeVoiceSampleWav, quietestCut } from "../src/lib/voiceSample.ts";
 
 const toBytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 const tone = (seconds: number, rate = 48_000) => Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => Math.sin(i / 10) * 0.5);
@@ -48,6 +48,16 @@ describe("voice sample rate", () => {
     expect(low[10]).toBeCloseTo((high[40] + high[41] + high[42] + high[43]) / 4, 6);
     expect(downsampleVoice(tone(1, 44_100), 44_100, 48_000).length).toBe(44_100);
     expect(downsampleVoice(tone(1, 88_200), 88_200, 48_000).length).toBe(48_000);
+  });
+});
+
+describe("cutting speech that never pauses", () => {
+  it("cuts at the pause between words, and near the end of steady sound", () => {
+    const speech = new Float32Array(5 * 48_000).fill(0.5);
+    speech.fill(0.01, 4 * 48_000, 4.1 * 48_000);
+    expect(quietestCut(speech, 48_000) / 48_000).toBeGreaterThan(4);
+    expect(quietestCut(speech, 48_000) / 48_000).toBeLessThan(4.1);
+    expect(quietestCut(new Float32Array(5 * 48_000).fill(0.5), 48_000) / 48_000).toBeGreaterThan(4.9);
   });
 });
 

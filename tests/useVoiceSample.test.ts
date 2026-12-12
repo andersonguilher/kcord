@@ -147,6 +147,16 @@ describe("voice sample kept on the device", () => {
     expect(encoded[0].map((phrase) => phrase.length / recorder.sampleRate)).toEqual([25, 40]);
   });
 
+  it("drops the end of a phrase that arrives after the sample was sent", async () => {
+    const { result } = await mount("accepted");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ consent: "accepted", seconds: 61, askAgain: false }))));
+    await act(async () => { speak(seconds(61)); await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.phase).toBe("saved");
+    await act(async () => { speak(seconds(2)); await vi.advanceTimersByTimeAsync(0); });
+    expect(device.has("ana")).toBe(false);
+    expect(result.current.collectedSeconds).toBe(0);
+  });
+
   it("removes what was kept once consent is gone", async () => {
     device.set("ana", [seconds(10)]);
     await mount("declined");
