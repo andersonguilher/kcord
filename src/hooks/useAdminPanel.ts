@@ -16,6 +16,8 @@ export function useAdminPanel(canManage: boolean, setNotice: (text: string) => v
   const [adminStatsError, setAdminStatsError] = useState("");
   const [clientReports, setClientReports] = useState<ClientReport[]>([]);
   const [clientReportFilter, setClientReportFilter] = useState<ClientReportStatus>("open");
+  // The list starts folded so the panel stays short; the header still shows how many are open.
+  const [showClientReports, setShowClientReports] = useState(false);
   const [updatingClientReportId, setUpdatingClientReportId] = useState("");
   const [clientReportsSeenAt, setClientReportsSeenAt] = useState(() => {
     try {
@@ -124,6 +126,8 @@ export function useAdminPanel(canManage: boolean, setNotice: (text: string) => v
     clientReports,
     clientReportFilter,
     setClientReportFilter,
+    showClientReports,
+    setShowClientReports,
     updatingClientReportId,
     updateClientReportStatus,
     unseenClientReports,

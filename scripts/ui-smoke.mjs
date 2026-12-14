@@ -620,6 +620,30 @@ try {
     await ana.getByRole("heading", { name: "Tráfego do servidor KCord" }).waitFor({ state: "detached" });
   });
 
+  await step("owner panel: app failure reports start folded and open on click", async () => {
+    const sent = await bia.evaluate(async () => (await fetch("/api/client-reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "app-error", message: "ui-smoke: falha de teste", client: "browser", userAgent: navigator.userAgent }),
+    })).status);
+    if (sent !== 202) throw new Error(`the report was answered ${sent}`);
+    await ana.getByRole("button", { name: "Abrir estatísticas administrativas" }).click();
+    await ana.getByRole("heading", { name: "Tráfego do servidor KCord" }).waitFor();
+    // The owner also gets a notice with the message; only the panel is checked here.
+    const panel = ana.locator(".admin-stats-dialog");
+    const toggle = panel.getByRole("button", { name: /FALHAS NOS APPS/ });
+    await toggle.getByText("1 aberta").waitFor({ timeout: 10_000 });
+    if (await toggle.getAttribute("aria-expanded") !== "false") throw new Error("the reports started open");
+    if (await panel.getByText("ui-smoke: falha de teste").count()) throw new Error("a folded report is on screen");
+    await toggle.click();
+    await ana.locator("#admin-client-report-list").getByText("ui-smoke: falha de teste").waitFor();
+    if (await toggle.getAttribute("aria-expanded") !== "true") throw new Error("the toggle does not say it is open");
+    await toggle.click();
+    await panel.getByText("ui-smoke: falha de teste").waitFor({ state: "detached" });
+    await panel.getByRole("button", { name: "Fechar" }).click();
+    await ana.getByRole("heading", { name: "Tráfego do servidor KCord" }).waitFor({ state: "detached" });
+  });
+
   await step("owner panel: a regular member does not get the owner controls", async () => {
     if (await bia.getByRole("button", { name: "Abrir estatísticas administrativas" }).count()) throw new Error("owner button visible to a member");
     if (await bia.getByRole("button", { name: "Importar modelo do Discord" }).count()) throw new Error("import button visible to a member");
