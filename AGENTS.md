@@ -51,4 +51,7 @@ coturn relay with short-lived REST credentials for restrictive networks. See
   display name, or email.
 - Preserve user changes and inspect relevant diffs before editing modified files.
 - Code, manifests, configuration, and tests take priority over old documentation.
+- Every feature released for members ships with a "what's new" popup entry in
+  `shared/announcements.ts` (picture, purpose, how to use). See `docs/WORKFLOW.md`,
+  "Announce a new feature".
 

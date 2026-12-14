@@ -29,6 +29,7 @@ import { createVoiceEqStore, sanitizeVoiceEq } from "./voice-eq.ts";
 import { createSoundboardRouter, createSoundboardStore, registerSoundboardHandlers } from "./soundboard.ts";
 import { createVoiceSampleRouter, createVoiceSampleStore } from "./voice-samples.ts";
 import { createTermsRouter, createTermsStore, memberMustAccept, requireAcceptedTerms, TERMS_REQUIRED } from "./terms.ts";
+import { createAnnouncementsRouter, createAnnouncementStore } from "./announcements.ts";
 import {
   authorizeGuildImport,
   createDiscordIntegrationRouter,
@@ -110,6 +111,7 @@ const voiceEqStore = createVoiceEqStore(state, dataDirectory);
 const soundboardStore = createSoundboardStore(state, join(dataDirectory, "soundboard"));
 const voiceSampleStore = createVoiceSampleStore(state, join(dataDirectory, "voice-samples"));
 const termsStore = createTermsStore(state);
+const announcementStore = createAnnouncementStore(state);
 // Refusals given to the old invitation do not count: everyone is asked again with the terms.
 const forgottenRefusals = voiceSampleStore.forgetRefusals();
 if (forgottenRefusals > 0) console.log(`${forgottenRefusals} recusa(s) antiga(s) de amostra de voz esquecida(s); todos aceitam os termos de novo.`);
@@ -278,6 +280,12 @@ app.use(createVoiceSampleRouter({
 // Terms of use and privacy notice, accepted once per version by Discord user ID.
 app.use(createTermsRouter({
   store: termsStore,
+  identify: (request) => getDiscordSocketIdentity(request.headers.cookie) ?? null,
+}));
+
+// New features shown once to each member; closing one is remembered by Discord user ID.
+app.use(createAnnouncementsRouter({
+  store: announcementStore,
   identify: (request) => getDiscordSocketIdentity(request.headers.cookie) ?? null,
 }));
 

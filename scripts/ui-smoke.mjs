@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright-core";
+import { currentAnnouncements } from "../shared/announcements.ts";
 
 const repo = process.cwd();
 if (!existsSync(join(repo, "dist", "index.html"))) {
@@ -144,6 +145,20 @@ async function openAs(sessionId, label) {
   await agreement.check();
   await accept.click();
   await terms.waitFor({ state: "detached" });
+  // Then the new features still announced, once each: picture, purpose and steps.
+  const pending = currentAnnouncements();
+  for (const [index, entry] of pending.entries()) {
+    const news = page.getByRole("dialog", { name: entry.title });
+    await news.waitFor({ timeout: 10_000 });
+    const picture = news.getByRole("img");
+    await picture.waitFor();
+    const loaded = await picture.evaluate((image) => image.complete && image.naturalWidth > 0
+      ? true
+      : new Promise((resolve) => { image.onload = () => resolve(image.naturalWidth > 0); image.onerror = () => resolve(false); }));
+    if (!loaded) throw new Error(`${label}: the picture of "${entry.id}" did not load`);
+    await news.getByRole("button", { name: index === pending.length - 1 ? "Entendi" : "Próxima" }).click();
+    await news.waitFor({ state: "detached" });
+  }
   return page;
 }
 const storage = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
@@ -657,6 +672,9 @@ try {
   await step("reload: the session survives and the saved settings are restored", async () => {
     await ana.reload();
     await ana.locator(".app-shell").waitFor({ timeout: 15_000 });
+    // A feature already closed is not announced again.
+    await ana.waitForTimeout(1500);
+    if (await ana.locator(".announcement-dialog").count()) throw new Error("a closed announcement came back after the reload");
     await ana.getByRole("button", { name: "Configurações de áudio", exact: true }).click();
     await ana.getByRole("heading", { name: "Voz e vídeo" }).waitFor();
     if ((await ana.locator("#input-volume").inputValue()) !== "80") throw new Error("input volume not restored");
