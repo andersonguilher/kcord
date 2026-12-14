@@ -100,6 +100,26 @@ When the user names a task, prioritize it over planning rituals. Inspect related
 context, implement the requested change, run proportional validation, and report
 the result. Do not ask the user to choose again when the choice is already clear.
 
+## Announce a new feature
+
+Every feature released for members (not fixes, not owner-only tools) gets a popup that
+each member sees once after signing in, with a picture, what it is for and how to use it.
+
+1. Take a picture of the feature from the real app, with test data only (no real names,
+   messages or servers), and save it as `public/announcements/<id>.png`. A 2x screenshot
+   of the relevant panel reads well on both desktop and phone.
+2. Add an entry at the end of `ANNOUNCEMENTS` in `shared/announcements.ts`: a new
+   permanent `id`, the release `date`, `title`, `image` (path and description),
+   `purpose`, optional `howTo` steps and an optional `action` that opens a command.
+3. Never rename or reuse an `id`: members who closed it would see it again. Entries stop
+   showing `ANNOUNCEMENT_DAYS` after their date; a future date keeps one hidden until then.
+4. Check: `npm test` (the list test checks ids, dates and that the picture exists) and
+   `npm run test:ui`, which closes the popups for both test members: it reads the
+   entries from `shared/announcements.ts` and closes every pending one.
+
+Members' closed entries are stored on the server by Discord user ID
+(`announcements-seen` in the app state), so one does not come back on another device.
+
 ## Select validation
 
 - Start with the closest focused check for the changed area.

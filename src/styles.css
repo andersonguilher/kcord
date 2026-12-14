@@ -2066,3 +2066,33 @@ html { -webkit-text-size-adjust: 100%; }
 .shutdown-card strong { color: #fff; }
 .shutdown-farewell { margin-top: 6px !important; color: #b5bac1 !important; }
 @media (max-width: 560px) { .shutdown-card { padding: 26px 20px; } .shutdown-card h1 { font-size: 1.4rem; } }
+
+/* New feature popup (shared/announcements.ts) */
+.announcement-dialog { width: min(860px, 100%); max-height: 92vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); overflow: hidden; border: 1px solid #3f4147; border-radius: 14px; background: #313338; color: #dbdee1; box-shadow: 0 26px 80px rgba(0,0,0,.62); }
+.announcement-dialog figure { margin: 0; display: grid; place-items: center; padding: 22px; background: radial-gradient(circle at 30% 20%, rgba(88,101,242,.35), transparent 60%), #1e1f22; }
+.announcement-dialog figure img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+.announcement-body { min-width: 0; display: flex; flex-direction: column; padding: 22px 24px 20px; overflow-y: auto; }
+.announcement-body header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.announcement-body header span { padding: 4px 9px; border-radius: 999px; background: rgba(88,101,242,.2); color: #c9cdfb; font: 800 .62rem "Consolas", monospace; letter-spacing: .14em; }
+.announcement-body h2 { margin: 12px 0 0; color: #f2f3f5; font-size: 1.35rem; line-height: 1.25; }
+.announcement-body > p { margin: 10px 0 0; color: #b5bac1; font-size: .92rem; line-height: 1.5; }
+.announcement-body h3 { margin: 18px 0 0; color: #f2f3f5; font-size: .82rem; letter-spacing: .02em; }
+.announcement-body ol { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.announcement-body li { position: relative; padding-left: 30px; color: #dbdee1; font-size: .88rem; line-height: 1.45; counter-increment: step; }
+.announcement-body li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: #5865f2; color: white; font-size: .7rem; font-weight: 700; }
+.announcement-body footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-top: auto; padding-top: 22px; }
+.announcement-body footer small { margin-right: auto; color: #949ba4; font-size: .75rem; }
+.announcement-body footer button { min-width: 100px; min-height: 38px; padding: 0 16px; border: 0; border-radius: 6px; background: #5865f2; color: #fff; font-weight: 600; cursor: pointer; }
+.announcement-body footer button:hover { background: #4752c4; }
+.announcement-body footer button.secondary { background: transparent; color: #dbdee1; box-shadow: inset 0 0 0 1px #4e5058; }
+.announcement-body footer button.secondary:hover { background: #3f4147; }
+@media (max-width: 760px) {
+  .announcement-dialog { grid-template-columns: 1fr; overflow-y: auto; }
+  .announcement-dialog figure { padding: 12px 12px 0; background: #1e1f22; }
+  .announcement-dialog figure img { max-height: 24vh; }
+  .announcement-body { overflow: visible; padding: 16px 18px 18px; }
+  .announcement-body h2 { margin-top: 8px; font-size: 1.15rem; }
+  .announcement-body h3 { margin-top: 14px; }
+  .announcement-body footer { padding-top: 16px; }
+  .announcement-body footer button { flex: 1 1 auto; white-space: nowrap; }
+}

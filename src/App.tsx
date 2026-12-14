@@ -10,6 +10,8 @@ import { CallIcon, NoticeToast, ParticipantTile, StreamVideo, UserAvatar } from 
 import { ScreenFullscreen } from "./components/ScreenFullscreen";
 import { StreamVolumeControl } from "./components/streamVolume";
 import { isCommandText, useCommandPalette } from "./hooks/useCommandPalette";
+import { useAnnouncements } from "./hooks/useAnnouncements";
+import { AnnouncementDialog } from "./components/announcement";
 import { useConnectionQuality } from "./hooks/useConnectionQuality";
 import { FULL_STREAM_VOLUME, useStreamVolumes } from "./hooks/useStreamVolumes";
 import { SoundEmoji, SoundboardImport, SoundboardPanel } from "./components/soundboard";
@@ -694,6 +696,8 @@ export default function App() {
   const accessBlocked = terms.required || (voiceSample.status !== null && voiceSample.status.consent !== "accepted");
   // The server refuses the session of a member who has not accepted; do not connect until the answer is known.
   const awaitingAcceptance = accessBlocked || (Boolean(authState?.authenticated && !localGuestMode) && (terms.status === null || voiceSample.status === null));
+  // New features, once each, after the terms and only when no other notice is waiting.
+  const announcements = useAnnouncements(Boolean(authState?.authenticated && !localGuestMode && !awaitingAcceptance));
   const [voiceSampleError, setVoiceSampleError] = useState<string | null>(null);
   const answerVoiceSample = async (accepted: boolean) => {
     setVoiceSampleError(null);
@@ -3353,6 +3357,15 @@ export default function App() {
         </div>
       )}
       {accessBlocked && <TermsOfUse onAccept={acceptTerms} />}
+      {announcements.current && !accessBlocked && !voiceSample.needsConsent && !showAfkDialog && !sessionReplaced && (
+        <AnnouncementDialog
+          key={`announcement-${announcements.current.id}`}
+          announcement={announcements.current}
+          remaining={announcements.remaining}
+          onClose={announcements.dismiss}
+          onTry={openCommands}
+        />
+      )}
       {voiceSample.needsConsent && !accessBlocked && !showAfkDialog && (
         <div className="modal-backdrop" role="presentation">
           <section className="afk-dialog voice-sample-dialog" role="dialog" aria-modal="true" aria-labelledby="voice-sample-title">
@@ -3369,8 +3382,9 @@ export default function App() {
           </section>
         </div>
       )}
-      {command && <CommandPalette key={command.session} initialText={command.text} onClose={closeCommands} />}
-      {toast && <NoticeToast key={toast.id} text={toast.text} onClose={closeToast} />}
+      {/* Siblings share one key space: plain counters ("1") would collide and leave a stale copy on screen. */}
+      {command && <CommandPalette key={`command-${command.session}`} initialText={command.text} onClose={closeCommands} />}
+      {toast && <NoticeToast key={`toast-${toast.id}`} text={toast.text} onClose={closeToast} />}
       {desktopUpdate && !["idle", "checking", "development"].includes(desktopUpdate.state) && (
         <aside className={`desktop-update-notice state-${desktopUpdate.state}`} role="status" aria-live="assertive">
           <img src={kcordAppIcon} alt="" />
