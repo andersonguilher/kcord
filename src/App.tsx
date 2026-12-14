@@ -120,6 +120,8 @@ export default function App() {
     clientReports,
     clientReportFilter,
     setClientReportFilter,
+    showClientReports,
+    setShowClientReports,
     updatingClientReportId,
     updateClientReportStatus,
     unseenClientReports,
@@ -2667,8 +2669,15 @@ export default function App() {
                   </div>
                 </section>
 
-                <section className="admin-breakdown admin-client-reports">
-                  <header><span>FALHAS NOS APPS</span><h3>Relatadas automaticamente pelos usuários</h3></header>
+                <section className={`admin-breakdown admin-client-reports ${showClientReports ? "expanded" : "collapsed"}`}>
+                  <header>
+                    <button type="button" className="admin-section-toggle" aria-expanded={showClientReports} aria-controls="admin-client-report-list" onClick={() => setShowClientReports((current) => !current)}>
+                      <div><span>FALHAS NOS APPS</span><h3>Relatadas automaticamente pelos usuários</h3></div>
+                      <em className={clientReportCounts.open > 0 ? "has-open" : ""}>{clientReportCounts.open === 0 ? "Nenhuma aberta" : `${clientReportCounts.open} ${clientReportCounts.open === 1 ? "aberta" : "abertas"}`}</em>
+                      <i aria-hidden="true" />
+                    </button>
+                  </header>
+                  {showClientReports && <div id="admin-client-report-list">
                   {clientReports.length > 0 && <div className="admin-report-filters" role="group" aria-label="Estado dos relatos">
                     {(["open", "resolved", "ignored"] as ClientReportStatus[]).map((status) => <button
                       type="button"
@@ -2696,6 +2705,7 @@ export default function App() {
                       </div>
                     </li>)}
                   </ol>}
+                  </div>}
                 </section>
 
                 <section className="admin-breakdown admin-voice-samples">

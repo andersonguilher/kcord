@@ -69,6 +69,14 @@
 .admin-breakdown dt { color: #949ba4; font-size: .6rem; }
 .admin-breakdown dd { margin: 5px 0 0; color: #dbdee1; font-size: .76rem; font-weight: 750; }
 .admin-breakdown > p { margin: 0; color: #6d6f78; font-size: .58rem; line-height: 1.5; }
+.admin-section-toggle { width: 100%; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.admin-section-toggle > div { flex: 1; min-width: 0; }
+.admin-section-toggle em { padding: 3px 8px; border-radius: 999px; background: #1e1f22; color: #949ba4; font: 700 .6rem "Consolas", monospace; font-style: normal; white-space: nowrap; }
+.admin-section-toggle em.has-open { background: rgba(242,63,66,.16); color: #ff8a8c; }
+.admin-section-toggle i { width: 8px; height: 8px; border-right: 2px solid #949ba4; border-bottom: 2px solid #949ba4; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s ease; }
+.admin-section-toggle[aria-expanded="true"] i { transform: rotate(225deg) translate(-2px, -2px); }
+.admin-section-toggle:hover h3, .admin-section-toggle:hover i { color: white; border-color: white; }
+.admin-section-toggle:focus-visible { outline: 2px solid #5865f2; outline-offset: 6px; border-radius: 4px; }
 .admin-report-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .admin-report-filters button { padding: 5px 8px; border: 1px solid #3f4147; border-radius: 5px; background: #1e1f22; color: #949ba4; font-size: .62rem; cursor: pointer; }
 .admin-report-filters button:hover, .admin-report-filters button.active { border-color: #5865f2; color: #f2f3f5; }
