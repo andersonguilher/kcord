@@ -86,7 +86,7 @@ describe("metar route", () => {
     time = 1_000_000;
     fetchMetar = vi.fn(() => Promise.resolve(new Response(JSON.stringify(answer))));
     const app = express();
-    app.use(createMetarRouter(() => user, { fetchMetar: fetchMetar as unknown as typeof fetch, now: () => time }));
+    app.use(createMetarRouter(() => user, { fetchMetar: fetchMetar as unknown as typeof fetch, now: () => time, retryDelayMs: 0 }));
     await new Promise<void>((resolve) => { server = app.listen(0, "127.0.0.1", resolve); });
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("server did not start");
@@ -94,6 +94,7 @@ describe("metar route", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
@@ -124,12 +125,44 @@ describe("metar route", () => {
     expect(fetchMetar).toHaveBeenCalledTimes(1);
   });
 
-  it("reports a failing service and tries again next time", async () => {
-    fetchMetar.mockImplementationOnce(() => Promise.resolve(new Response("busy", { status: 500 })));
+  it("asks again when the service stalls or fails for a moment", async () => {
+    const timeout = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    fetchMetar.mockImplementationOnce(timeout);
+    fetchMetar.mockImplementationOnce(() => Promise.resolve(new Response("busy", { status: 502 })));
+    const answered = await fetch(`${base}/SBGR`);
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toEqual(report);
+    expect(fetchMetar).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not ask again when the answer will not change", async () => {
+    fetchMetar.mockImplementation(() => Promise.resolve(new Response("bad", { status: 400 })));
     expect((await fetch(`${base}/SBGR`)).status).toBe(502);
-    expect((await fetch(`${base}/SBGR`)).status).toBe(200);
-    fetchMetar.mockImplementationOnce(() => Promise.reject(new Error("offline")));
+    expect(fetchMetar).toHaveBeenCalledTimes(1);
+    fetchMetar.mockImplementation(() => Promise.resolve(new Response("not json")));
     expect((await fetch(`${base}/SBSP`)).status).toBe(502);
+    expect(fetchMetar).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a failing service after three tries and tries again next time", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchMetar.mockImplementation(() => Promise.reject(new TypeError("fetch failed")));
+    expect((await fetch(`${base}/SBGR`)).status).toBe(502);
+    expect(fetchMetar).toHaveBeenCalledTimes(3);
+    fetchMetar.mockImplementation(() => Promise.resolve(new Response(JSON.stringify(answer))));
+    expect((await fetch(`${base}/SBGR`)).status).toBe(200);
+  });
+
+  it("shows the last report of a few hours when the service fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await fetch(`${base}/SBGR`)).status).toBe(200);
+    fetchMetar.mockImplementation(() => Promise.reject(new TypeError("fetch failed")));
+    time += 2 * 60 * 60_000;
+    const stale = await fetch(`${base}/SBGR`);
+    expect(stale.status).toBe(200);
+    expect(await stale.json()).toEqual(report);
+    time += 2 * 60 * 60_000;
+    expect((await fetch(`${base}/SBGR`)).status).toBe(502);
   });
 
   it("limits how often one member asks", async () => {

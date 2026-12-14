@@ -6,8 +6,14 @@ import { ICAO_PATTERN, type MetarReport } from "../shared/metar.ts";
 const METAR_URL = "https://aviationweather.gov/api/data/metar";
 const USER_AGENT = "metar-client/1.0";
 const CACHE_MS = 5 * 60_000;
+// When the service fails, a report this recent is still better than an error.
+const STALE_MS = 3 * 60 * 60_000;
 const MAX_CACHED = 500;
-const TIMEOUT_MS = 6_000;
+// The service often stalls or answers 502 for a moment, then answers at once:
+// a short timeout and a couple of new attempts beat one long wait.
+const ATTEMPT_TIMEOUT_MS = 5_000;
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 400;
 const MAX_RESPONSE_CHARS = 64 * 1024;
 const REQUESTS_PER_USER_PER_MINUTE = 20;
 const UPSTREAM_PER_MINUTE = 60;
@@ -61,7 +67,11 @@ function minuteLimiter(limit: number, now: () => number) {
 
 export function createMetarRouter(
   identify: (request: express.Request) => string | null,
-  { fetchMetar = fetch, now = Date.now }: { fetchMetar?: typeof fetch; now?: () => number } = {},
+  {
+    fetchMetar = fetch,
+    now = Date.now,
+    retryDelayMs = RETRY_DELAY_MS,
+  }: { fetchMetar?: typeof fetch; now?: () => number; retryDelayMs?: number } = {},
 ) {
   const router = express.Router();
   const cache = new Map<string, { report: MetarReport | null; expiresAt: number }>();
@@ -69,18 +79,36 @@ export function createMetarRouter(
   const allowUser = minuteLimiter(REQUESTS_PER_USER_PER_MINUTE, now);
   const allowUpstream = minuteLimiter(UPSTREAM_PER_MINUTE, now);
 
-  async function download(icao: string) {
+  async function attempt(icao: string) {
     const response = await fetchMetar(`${METAR_URL}?ids=${icao}&format=json`, {
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
       redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
     });
     // 204: a valid question with no report.
     if (response.status === 204) return null;
-    if (!response.ok) throw new Error(`METAR service answered ${response.status}`);
+    if (!response.ok) {
+      // A 4xx will answer the same next time; 429 and 5xx are passing.
+      const passing = response.status === 429 || response.status >= 500;
+      throw Object.assign(new Error(`METAR service answered ${response.status}`), { passing });
+    }
     const body = await response.text();
     if (body.length > MAX_RESPONSE_CHARS) throw new Error("METAR answer too large");
     return parseMetar(icao, JSON.parse(body));
+  }
+
+  /** Asks again after a timeout, a network error or a passing status, within the upstream limit. */
+  async function download(icao: string) {
+    for (let tries = 1; ; tries += 1) {
+      try {
+        return await attempt(icao);
+      } catch (error) {
+        const passing = (error as { passing?: boolean }).passing
+          ?? (error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError"));
+        if (!passing || tries >= MAX_ATTEMPTS || !allowUpstream("all")) throw error;
+        if (retryDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, retryDelayMs * tries));
+      }
+    }
   }
 
   function load(icao: string) {
@@ -123,9 +151,15 @@ export function createMetarRouter(
       }
       try {
         report = await load(icao);
-      } catch {
-        response.status(502).json({ error: "O serviço de METAR não respondeu. Tente de novo em instantes." });
-        return;
+      } catch (error) {
+        console.warn(`METAR ${icao} failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
+        // An older report of the same airport, which carries its own observation time.
+        if (cached?.report && now() - (cached.expiresAt - CACHE_MS) < STALE_MS) {
+          report = cached.report;
+        } else {
+          response.status(502).json({ error: "O serviço de METAR não respondeu. Tente de novo em instantes." });
+          return;
+        }
       }
     }
     if (!report) {
